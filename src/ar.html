@@ -333,9 +333,11 @@
 <p>لا يقتصر المختبر على مضيف واحد. اضبط <code>KVM_HOSTS</code> (مفصولة بمسافات) في <code>/etc/lab_creation.cfg</code> على آلة الأتمتة الافتراضية لإتاحة أكثر من مضيف:</p>
 <pre><code class="language-ini">KVM_HOSTS=&quot;hv1.mydemo.lab hv2.mydemo.lab hv3.mydemo.lab&quot;
 </code></pre>
-<p>ثم اختر لكل عقدة في ملف JSON للمختبر:
-- <strong>تثبيتها صراحةً</strong>: <code>"location": "hv2.mydemo.lab"</code> في إعدادات تلك العقدة، أو
-- <strong>الاختيار التلقائي</strong>: احذف <code>location</code>، فتوضع العقدة على المضيف المضبوط الذي تتوفر لديه حاليًا موارد كافية من المعالج والذاكرة والقرص (يُفحص مباشرة عبر SSH).</p>
+<p>ثم اختر لكل عقدة في ملف JSON للمختبر:</p>
+<ul>
+<li><strong>تثبيتها صراحةً</strong>: <code>"location": "hv2.mydemo.lab"</code> في إعدادات تلك العقدة، أو</li>
+<li><strong>الاختيار التلقائي</strong>: احذف <code>location</code>، فتوضع العقدة على المضيف المضبوط الذي تتوفر لديه حاليًا موارد كافية من المعالج والذاكرة والقرص (يُفحص مباشرة عبر SSH).</li>
+</ul>
 <p>تتصرف العقد التي لا تحدد <code>location</code>، والبيئات التي فيها مضيف واحد فقط، تمامًا كما قبل وجود هذه الميزة: لا يتغير شيء في مختبر بمضيف واحد.</p>
 <p>يمكن أن يكون <code>location</code> لعقدة، أو الخاص بـ <code>common</code> للمختبر كله، تسمية من اختيارك مثل <code>central-europe</code>. يحدد <code>/etc/lab_creation/locations.yaml</code> ما تعنيه كل تسمية على كل هدف: مضيف KVM واحد أو أكثر (يُستخدم الأكثر موارد حرة) والاسم الذي يطلقه كل مزوّد سحابي على المكان. هكذا يُنشر المختبر نفسه في المكان نفسه على أي هدف. على Hetzner و Scaleway و UpCloud و Exoscale يُستخدم مكان التسمية بدل مكان الحساب السحابي؛ وعلى AWS و Google Cloud و Alibaba Cloud و OVHcloud يجب أن يكون مكان الحساب نفسه، لأن شبكة الحساب تابعة له. العقدة السحابية التي لا تملك تسميتها مدخلًا لمزوّدها تُرفض عند التحقق من المختبر. يوثّق <code>/usr/share/lab_creation/locations.yaml.example</code> الملف.</p>
 <p>تتغير أماكن المزوّد مع الوقت، لذلك تُقرأ من المزوّد نفسه. عند إنشاء عقدة لها location يُسأل المزوّد عن الأماكن التي يقدمها الآن، مرة واحدة في اليوم على الأكثر لكل حساب سحابي، والتسمية التي يشير مدخلها إلى مكان لم يعد المزوّد يقدمه توقف التشغيل مع الأماكن التي يقدمها. يقوم <code>lab_locations.py</code> بالأمر نفسه عند الطلب: يعرض <code>list</code> كل تسمية مع ما تعنيه على كل هدف، ويعرض <code>places --cloud-account NAME</code> ما يقدمه مزوّد ذلك الحساب الآن ويبلّغ عن كل تسمية تشير إلى مكان آخر. لا يملك Scaleway وسيلة لسرد أماكنه، لذلك لا تُفحص مداخله.</p>
@@ -386,9 +388,11 @@
 <li>صورة QCOW2 لنظام التشغيل المختار في <code>/var/lib/libvirt/images/sources/</code> على المضيف</li>
 </ul>
 <aside class="callout callout-important"><p>لا يحتاج المضيف إلى تثبيت Python مسبقًا: يثبّت أمر الإعداد <code>python311</code> على openSUSE Leap / SLES 15، و<code>python3</code> الخاص بالتوزيعة (3.9 أو أحدث) في سائر التوزيعات.</p></aside>
-<p>الصور المختبرة:
-- <a href="https://www.suse.com/download/sle-micro/">SLE Micro</a>: موصى بها، تُستخدم مع Ignition+Combustion
-- openSUSE Leap Micro: مدعومة، تُستخدم مع cloud-init</p>
+<p>الصور المختبرة:</p>
+<ul>
+<li><a href="https://www.suse.com/download/sle-micro/">SLE Micro</a>: موصى بها، تُستخدم مع Ignition+Combustion</li>
+<li>openSUSE Leap Micro: مدعومة، تُستخدم مع cloud-init</li>
+</ul>
 <h3 id="step-1--prepare-the-hypervisor-os">الخطوة 1: تثبيت نظام تشغيل المضيف</h3>
 <p>ثبّت أحد هذه الأنظمة على جهازك؛ يكفي تثبيت أدنى أو تثبيت خادم، ولا حاجة إلى جسر شبكي أو حزم إضافية مسبقًا:</p>
 <table>
@@ -1824,6 +1828,22 @@ build_man_pages.py --installed      # write them again after an upgrade
 <li>يثبّتها <code>install_&lt;name&gt; &lt;lab.json&gt;</code> على الجهاز الافتراضي المحدد في <code>$_vm_name</code> (وعلى العنقود المحدد في <code>$clu_name</code> لإضافة عنقود)</li>
 </ul>
 <p>تحصل إضافة Python على كل ذلك من <code>addon_common.handle_common_args()</code> ومن قاموس <code>PLUGIN</code> على مستوى الوحدة؛ اتبع نمط إضافة موجودة (حمّل قسم JSON المعني عبر <code>load_definition()</code> ونفّذ العمل عبر SSH).</p>
+<h3 id="add-on-version-matrix">مصفوفة إصدارات الإضافات</h3>
+<p>يمكن للإضافة أن تعلن الإصدارات التي تستطيع تثبيتها، بصفة <code>versions</code> ضمن قدراتها (في إضافة Python، مفتاح <code>"versions"</code> في <code>PLUGIN</code>). الإعلان اختياري، وكذلك كل جزء من المدخل ما عدا <code>version</code>؛ وما لم يُعلَن لا يُفحص. المفتاح هو حقل إصدار في قسم JSON الخاص بالإضافة، وتُرتَّب مدخلاته من الأحدث إلى الأقدم:</p>
+<pre><code class="language-python">"versions": {
+    "rancher_version": [
+        {"version": "2.13",
+         "kubernetes": {"rke2": {"min": "1.32", "max": "1.34"}, "k3s": {"min": "1.32", "max": "1.34"}},
+         "os": ["sle15sp7"]},
+    ],
+}
+</code></pre>
+<ul>
+<li><code>version</code>: إصدار محدد أو بادئة؛ <code>2.13</code> تطابق 2.13 و2.13.x. يُتجاهَل الحرف <code>v</code> في البداية أو <code>--version </code> في كلا الطرفين.</li>
+<li><code>kubernetes</code> (اختياري): أنواع kcluster التي يدعمها الإصدار، ولكل منها نطاق اختياري من إصدارات Kubernetes يشمل طرفيه (<code>min</code> و<code>max</code> بصيغة major.minor). لا يُفحص النطاق إلا عندما تكون قيمة <code>clu_rel</code> في kcluster إصدارًا (مثل <code>v1.33.4+rke2r1</code>) لا قناة مثل <code>stable</code>.</li>
+<li><code>os</code> (اختياري): قيم <code>VM_OSVARIANT</code> للعقد التي تعمل عليها الإضافة (قيمة العقدة نفسها، وإلا فالقيمة المشتركة؛ ولا تُفحص القيم غير المعيّنة).</li>
+</ul>
+<p>المختبر الخارج عن المصفوفة يُنشَر مع ذلك: يعرض الفحص المسبق في <code>setup_lab.py</code> وفحوص المختبر في واجهة الويب تحذيرًا، ويطبع <code>--validate</code> سطر <code>[WARNING]</code>. حقل الإصدار الفارغ يعني أحدث إصدار ولا يُفحص. في واجهة الويب، يقترح حقل الإصدار ذو المصفوفة الإصدارات المعلنة ويظل يقبل أي قيمة. الإضافات التي لها مصفوفة اليوم: <code>rancher</code> (<code>rancher_version</code> و<code>cert_manager_ver</code>) و<code>longhorn</code> (<code>lh_version</code>) و<code>neuvector</code> (<code>nv_version</code>).</p>
 <p align="right"><a href="#top">↑ العودة إلى الأعلى</a></p>
 
 <hr />
@@ -2056,9 +2076,11 @@ setup_credentials.py --encrypt-existing myfile.yaml  # encrypt an already-writte
 <p>بعد استنساخ المستودع، شغّل:</p>
 <pre><code class="language-shell">git config core.hooksPath .githooks
 </code></pre>
-<p>يفعّل هذا الخطافات في <code>.githooks/</code>، والتي:
-- تشغّل <a href="#testing">مجموعة الاختبارات</a> الكاملة قبل كل إيداع
-- تدير ختم الإصدار لكل سكربت (راجع أدناه)</p>
+<p>يفعّل هذا الخطافات في <code>.githooks/</code>، والتي:</p>
+<ul>
+<li>تشغّل <a href="#testing">مجموعة الاختبارات</a> الكاملة قبل كل إيداع</li>
+<li>تدير ختم الإصدار لكل سكربت (راجع أدناه)</li>
+</ul>
 <h3 id="how-versioning-works">كيف يعمل ترقيم الإصدارات</h3>
 <aside class="callout callout-note"><p>تتولى خطافات git أعلاه هذا بالكامل، فلا تعدّل <code>__LABVERSION__</code> يدويًا أبدًا.</p></aside>
 <p>يحتوي كل سكربت على العنصر النائب:</p>

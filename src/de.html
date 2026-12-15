@@ -333,9 +333,11 @@
 <p>Ein Lab ist nicht auf einen Hypervisor beschränkt. Setzen Sie <code>KVM_HOSTS</code> (durch Leerzeichen getrennt) in <code>/etc/lab_creation.cfg</code> auf der Automatisierungs-VM, um mehr als einen Hypervisor verfügbar zu machen:</p>
 <pre><code class="language-ini">KVM_HOSTS=&quot;hv1.mydemo.lab hv2.mydemo.lab hv3.mydemo.lab&quot;
 </code></pre>
-<p>Dann gilt für jeden Knoten in der Lab-JSON entweder:
-- <strong>explizit festlegen</strong> — <code>"location": "hv2.mydemo.lab"</code> in der Konfiguration dieses Knotens, oder
-- <strong>automatisch wählen lassen</strong> — <code>location</code> weglassen; der Knoten landet auf dem konfigurierten Host, der gerade genug freie CPU/RAM/Festplatte hat (live per SSH geprüft).</p>
+<p>Dann gilt für jeden Knoten in der Lab-JSON entweder:</p>
+<ul>
+<li><strong>explizit festlegen</strong> — <code>"location": "hv2.mydemo.lab"</code> in der Konfiguration dieses Knotens, oder</li>
+<li><strong>automatisch wählen lassen</strong> — <code>location</code> weglassen; der Knoten landet auf dem konfigurierten Host, der gerade genug freie CPU/RAM/Festplatte hat (live per SSH geprüft).</li>
+</ul>
 <p>Knoten ohne <code>location</code> und Systeme mit nur einem konfigurierten Host verhalten sich genau wie vor dieser Funktion — für ein Lab mit einem Hypervisor ändert sich nichts.</p>
 <p>Die <code>location</code> eines Knotens, oder die von <code>common</code> für das ganze Lab, kann auch ein eigenes Label sein, etwa <code>central-europe</code>. <code>/etc/lab_creation/locations.yaml</code> legt fest, was jedes Label auf jedem Ziel ist: ein oder mehrere KVM-Hosts (verwendet wird der mit den meisten freien Ressourcen) und der Name, den jeder Cloud-Anbieter dem Ort gibt. So wird dasselbe Lab auf jedem Ziel am selben Ort bereitgestellt. Bei Hetzner, Scaleway, UpCloud und Exoscale ersetzt der Ort des Labels den des Cloud-Kontos; bei AWS, Google Cloud, Alibaba Cloud und OVHcloud muss es der Ort des Kontos selbst sein, weil das Netzwerk des Kontos zu ihm gehört. Ein Cloud-Knoten, dessen Label keinen Eintrag für seinen Anbieter hat, wird bei der Validierung des Labs abgelehnt. <code>/usr/share/lab_creation/locations.yaml.example</code> dokumentiert die Datei.</p>
 <p>Die Orte eines Anbieters ändern sich mit der Zeit, deshalb werden sie beim Anbieter selbst abgefragt. Wenn ein Knoten mit einer Location erstellt wird, wird der Anbieter gefragt, welche Orte er jetzt anbietet, höchstens einmal täglich pro Cloud-Konto, und ein Label, dessen Eintrag einen nicht mehr angebotenen Ort nennt, stoppt den Lauf mit den angebotenen Orten. <code>lab_locations.py</code> tut dasselbe auf Anforderung: <code>list</code> zeigt jedes Label mit seiner Bedeutung auf jedem Ziel, und <code>places --cloud-account NAME</code> zeigt, was der Anbieter dieses Kontos jetzt anbietet, und meldet jedes Label, das einen anderen Ort nennt. Scaleway kann seine Orte nicht auflisten, daher werden seine Einträge nicht geprüft.</p>
@@ -385,9 +387,11 @@
 <li>Ein QCOW2-Image für das gewählte Betriebssystem unter <code>/var/lib/libvirt/images/sources/</code> auf dem Hypervisor</li>
 </ul>
 <aside class="callout callout-important"><p>Auf dem Hypervisor muss vorher kein Python installiert sein: der Setup-Befehl installiert <code>python311</code> auf openSUSE Leap / SLES 15 und überall sonst das <code>python3</code> der Distribution (3.9 oder neuer).</p></aside>
-<p>Getestete Images:
-- <a href="https://www.suse.com/download/sle-micro/">SLE Micro</a> — empfohlen, mit Ignition+Combustion verwendet
-- openSUSE Leap Micro — unterstützt, mit cloud-init verwendet</p>
+<p>Getestete Images:</p>
+<ul>
+<li><a href="https://www.suse.com/download/sle-micro/">SLE Micro</a> — empfohlen, mit Ignition+Combustion verwendet</li>
+<li>openSUSE Leap Micro — unterstützt, mit cloud-init verwendet</li>
+</ul>
 <h3 id="step-1--prepare-the-hypervisor-os">Schritt 1 — Das Hypervisor-Betriebssystem installieren</h3>
 <p>Installieren Sie eines dieser Systeme auf Ihrer Hardware: openSUSE Leap / SLES 15 SP6+ & 16, Debian 12 & 13, Ubuntu 22.04 & 24.04, RHEL / Rocky Linux / AlmaLinux / CentOS Stream 9 & 10, Fedora. Eine Minimal- oder Server-Installation genügt; eine Bridge oder zusätzliche Pakete werden vorher nicht benötigt.</p>
 <p>Auf Hypervisoren der RHEL-Familie und Fedora wird der Host vollständig eingerichtet, die Automation-VM kann dort aber noch nicht gebaut werden: libguestfs kann auf diesen Systemen das btrfs-Dateisystem ihres openSUSE-Leap-Images nicht lesen. Erstellen Sie den Automation-Knoten vorerst auf einem Host einer anderen Distributionsfamilie.</p>
@@ -1731,6 +1735,22 @@ build_man_pages.py --installed      # write them again after an upgrade
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> installiert es auf der VM aus <code>$_vm_name</code> (bei einem Cluster-Add-on im Cluster aus <code>$clu_name</code>)</li>
 </ul>
 <p>Ein Python-Add-on erhält all das über <code>addon_common.handle_common_args()</code> und ein <code>PLUGIN</code>-Dictionary auf Modulebene; orientieren Sie sich an einem bestehenden Add-on (laden Sie den passenden JSON-Abschnitt über <code>load_definition()</code> und erledigen Sie die Arbeit per SSH).</p>
+<h3 id="add-on-version-matrix">Versionsmatrix der Add-ons</h3>
+<p>Ein Add-on kann die Versionen angeben, die es installieren kann, als <code>versions</code> in seinen Fähigkeiten (in einem Python-Add-on ein Schlüssel <code>"versions"</code> in <code>PLUGIN</code>). Die Angabe ist optional, ebenso jeder Teil eines Eintrags außer <code>version</code>; was nicht angegeben ist, wird nicht geprüft. Der Schlüssel ist ein Versionsfeld des JSON-Abschnitts des Add-ons; seine Einträge beginnen mit dem neuesten:</p>
+<pre><code class="language-python">"versions": {
+    "rancher_version": [
+        {"version": "2.13",
+         "kubernetes": {"rke2": {"min": "1.32", "max": "1.34"}, "k3s": {"min": "1.32", "max": "1.34"}},
+         "os": ["sle15sp7"]},
+    ],
+}
+</code></pre>
+<ul>
+<li><code>version</code>: eine genaue Version oder ein Präfix; <code>2.13</code> passt auf 2.13 und 2.13.x. Ein führendes <code>v</code> oder <code>--version </code> wird auf beiden Seiten ignoriert.</li>
+<li><code>kubernetes</code> (optional): die kcluster-Typen, die die Version unterstützt, jeweils mit einem optionalen Kubernetes-Bereich einschließlich der Grenzen (<code>min</code>, <code>max</code>, als major.minor). Der Bereich wird nur geprüft, wenn <code>clu_rel</code> des kclusters eine Version ist (z. B. <code>v1.33.4+rke2r1</code>), kein Kanal wie <code>stable</code>.</li>
+<li><code>os</code> (optional): die <code>VM_OSVARIANT</code>-Werte der Knoten, auf denen das Add-on läuft (der eigene Wert des Knotens, sonst der gemeinsame; nicht gesetzte Werte werden nicht geprüft).</li>
+</ul>
+<p>Ein Lab außerhalb der Matrix wird trotzdem bereitgestellt: Die Vorabprüfung von <code>setup_lab.py</code> und die Lab-Prüfungen der Web-UI zeigen eine Warnung, und <code>--validate</code> gibt eine Zeile mit <code>[WARNING]</code> aus. Ein leeres Versionsfeld bedeutet die neueste Version und wird nicht geprüft. In der Web-UI schlägt ein Versionsfeld mit Matrix die angegebenen Versionen vor und nimmt weiterhin jeden Wert an. Add-ons mit einer Matrix sind derzeit: <code>rancher</code> (<code>rancher_version</code>, <code>cert_manager_ver</code>), <code>longhorn</code> (<code>lh_version</code>) und <code>neuvector</code> (<code>nv_version</code>).</p>
 <p align="right"><a href="#top">↑ nach oben</a></p>
 
 <hr />
@@ -1956,9 +1976,11 @@ setup_credentials.py --encrypt-existing myfile.yaml  # encrypt an already-writte
 <p>Führen Sie nach dem Klonen des Repositorys aus:</p>
 <pre><code class="language-shell">git config core.hooksPath .githooks
 </code></pre>
-<p>Das aktiviert die Hooks in <code>.githooks/</code>, die:
-- vor jedem Commit die vollständige <a href="#testing">Testsuite</a> ausführen
-- die Versionsstempel pro Skript verwalten (siehe unten)</p>
+<p>Das aktiviert die Hooks in <code>.githooks/</code>, die:</p>
+<ul>
+<li>vor jedem Commit die vollständige <a href="#testing">Testsuite</a> ausführen</li>
+<li>die Versionsstempel pro Skript verwalten (siehe unten)</li>
+</ul>
 <h3 id="how-versioning-works">So funktioniert die Versionierung</h3>
 <aside class="callout callout-note"><p>Dies übernehmen vollständig die Git-Hooks oben. Sie bearbeiten <code>__LABVERSION__</code> nie von Hand.</p></aside>
 <p>Jedes Skript enthält den Platzhalter:</p>

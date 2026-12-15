@@ -333,9 +333,11 @@
 <p>实验室并不局限于一台虚拟化主机。在自动化虚拟机的 <code>/etc/lab_creation.cfg</code> 中设置 <code>KVM_HOSTS</code>（以空格分隔），即可使用多台虚拟化主机：</p>
 <pre><code class="language-ini">KVM_HOSTS=&quot;hv1.mydemo.lab hv2.mydemo.lab hv3.mydemo.lab&quot;
 </code></pre>
-<p>然后，对实验室 JSON 中的每个节点，可以：
-- <strong>显式固定</strong>：在该节点配置中写入 <code>"location": "hv2.mydemo.lab"</code>，或
-- <strong>自动选择</strong>：省略 <code>location</code>，节点会被放到当前有足够空闲 CPU/内存/磁盘的已配置主机上（通过 SSH 实时检测）。</p>
+<p>然后，对实验室 JSON 中的每个节点，可以：</p>
+<ul>
+<li><strong>显式固定</strong>：在该节点配置中写入 <code>"location": "hv2.mydemo.lab"</code>，或</li>
+<li><strong>自动选择</strong>：省略 <code>location</code>，节点会被放到当前有足够空闲 CPU/内存/磁盘的已配置主机上（通过 SSH 实时检测）。</li>
+</ul>
 <p>未指定 <code>location</code> 的节点以及只配置了一台主机的环境，其行为与此功能出现之前完全相同：单虚拟化主机的实验室没有任何变化。</p>
 <p>节点的 <code>location</code>（或用于整个实验室的 <code>common</code> 中的 <code>location</code>）也可以是您自定义的标签，例如 <code>central-europe</code>。<code>/etc/lab_creation/locations.yaml</code> 说明每个标签在各个目标上代表什么：一台或多台 KVM 主机（使用空闲资源最多的一台），以及各云厂商对该地点的命名。这样同一个实验室在任何目标上都会部署到同一地点。在 Hetzner、Scaleway、UpCloud 和 Exoscale 上，标签对应的地点会取代云账户的地点；在 AWS、Google Cloud、阿里云和 OVHcloud 上，它必须是账户自身的地点，因为账户的网络属于该地点。如果标签没有对应其厂商的条目，云节点会在验证实验室时被拒绝。<code>/usr/share/lab_creation/locations.yaml.example</code> 是该文件的说明。</p>
 <p>云厂商提供的地点会随时间变化，因此直接向厂商查询。创建带有 location 的节点时，会向厂商查询其当前提供的地点（每个云账户每天最多一次）；如果某个标签的条目指向厂商已不再提供的地点，运行会停止并列出厂商提供的地点。<code>lab_locations.py</code> 可按需执行同样的检查：<code>list</code> 列出每个标签在各目标上的含义，<code>places --cloud-account 名称</code> 列出该账户的厂商当前提供的地点，并报告指向其他地点的标签。Scaleway 无法列出其地点，因此不检查它的条目。</p>
@@ -386,9 +388,11 @@
 <li>将所选操作系统的 QCOW2 镜像放在虚拟化主机的 <code>/var/lib/libvirt/images/sources/</code> 中</li>
 </ul>
 <aside class="callout callout-important"><p>虚拟化主机无需预先安装 Python：设置命令会在 openSUSE Leap / SLES 15 上安装 <code>python311</code>，在其他系统上安装发行版自带的 <code>python3</code>（3.9 或更高版本）。</p></aside>
-<p>已测试的镜像：
-- <a href="https://www.suse.com/download/sle-micro/">SLE Micro</a>：推荐，配合 Ignition+Combustion 使用
-- openSUSE Leap Micro：受支持，配合 cloud-init 使用</p>
+<p>已测试的镜像：</p>
+<ul>
+<li><a href="https://www.suse.com/download/sle-micro/">SLE Micro</a>：推荐，配合 Ignition+Combustion 使用</li>
+<li>openSUSE Leap Micro：受支持，配合 cloud-init 使用</li>
+</ul>
 <h3 id="step-1--prepare-the-hypervisor-os">步骤 1：安装虚拟化主机操作系统</h3>
 <p>在硬件上安装以下系统之一；最小安装或服务器安装即可，无需事先配置网桥或额外软件包：</p>
 <table>
@@ -1819,6 +1823,22 @@ build_man_pages.py --installed      # write them again after an upgrade
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> 将其安装到 <code>$_vm_name</code> 指定的虚拟机上（集群附加组件则安装到 <code>$clu_name</code> 指定的集群中）</li>
 </ul>
 <p>Python 附加组件通过 <code>addon_common.handle_common_args()</code> 和模块级 <code>PLUGIN</code> 字典获得上述所有功能；请参照现有附加组件的写法（用 <code>load_definition()</code> 加载相应的 JSON 部分，通过 SSH 完成工作）。</p>
+<h3 id="add-on-version-matrix">附加组件版本矩阵</h3>
+<p>附加组件可以在其能力信息中以 <code>versions</code> 声明它能安装的版本（在 Python 附加组件中是 <code>PLUGIN</code> 里的 <code>"versions"</code> 键）。该声明是可选的，条目中除 <code>version</code> 外的每个部分也是可选的；未声明的内容不做检查。键是附加组件 JSON 部分中的某个版本字段；其条目按从新到旧排列：</p>
+<pre><code class="language-python">"versions": {
+    "rancher_version": [
+        {"version": "2.13",
+         "kubernetes": {"rke2": {"min": "1.32", "max": "1.34"}, "k3s": {"min": "1.32", "max": "1.34"}},
+         "os": ["sle15sp7"]},
+    ],
+}
+</code></pre>
+<ul>
+<li><code>version</code>：确切版本或前缀；<code>2.13</code> 匹配 2.13 和 2.13.x。两侧开头的 <code>v</code> 或 <code>--version </code> 都会被忽略。</li>
+<li><code>kubernetes</code>（可选）：该版本支持的 kcluster 类型，每种类型可附带一个包含两端的 Kubernetes 版本范围（<code>min</code>、<code>max</code>，格式为 major.minor）。仅当 kcluster 的 <code>clu_rel</code> 是版本号（例如 <code>v1.33.4+rke2r1</code>）而不是 <code>stable</code> 这样的通道时，才检查该范围。</li>
+<li><code>os</code>（可选）：运行该附加组件的节点的 <code>VM_OSVARIANT</code> 值（取节点自身的值，没有则取公共值；未设置的值不做检查）。</li>
+</ul>
+<p>不在矩阵范围内的实验室仍会部署：<code>setup_lab.py</code> 的预检和 Web 界面的实验室检查会显示警告，<code>--validate</code> 会输出一行 <code>[WARNING]</code>。版本字段为空表示最新版本，不做检查。在 Web 界面中，带有矩阵的版本字段会建议已声明的版本，但仍接受任意值。目前带有矩阵的附加组件：<code>rancher</code>（<code>rancher_version</code>、<code>cert_manager_ver</code>）、<code>longhorn</code>（<code>lh_version</code>）和 <code>neuvector</code>（<code>nv_version</code>）。</p>
 <p align="right"><a href="#top">↑ 返回顶部</a></p>
 
 <hr />
@@ -2051,9 +2071,11 @@ setup_credentials.py --encrypt-existing myfile.yaml  # encrypt an already-writte
 <p>克隆仓库后运行：</p>
 <pre><code class="language-shell">git config core.hooksPath .githooks
 </code></pre>
-<p>这会启用 <code>.githooks/</code> 中的钩子，它们会：
-- 在每次提交前运行完整的<a href="#testing">测试套件</a>
-- 管理每个脚本的版本标记（见下文）</p>
+<p>这会启用 <code>.githooks/</code> 中的钩子，它们会：</p>
+<ul>
+<li>在每次提交前运行完整的<a href="#testing">测试套件</a></li>
+<li>管理每个脚本的版本标记（见下文）</li>
+</ul>
 <h3 id="how-versioning-works">版本管理的工作方式</h3>
 <aside class="callout callout-note"><p>这完全由上面的 git 钩子处理，您永远不需要手动编辑 <code>__LABVERSION__</code>。</p></aside>
 <p>每个脚本都包含占位符：</p>

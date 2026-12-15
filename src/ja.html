@@ -333,9 +333,11 @@
 <p>ラボは 1 台のハイパーバイザーに限定されません。オートメーション VM の <code>/etc/lab_creation.cfg</code> に <code>KVM_HOSTS</code>（スペース区切り）を設定すると、複数のハイパーバイザーを使えます。</p>
 <pre><code class="language-ini">KVM_HOSTS=&quot;hv1.mydemo.lab hv2.mydemo.lab hv3.mydemo.lab&quot;
 </code></pre>
-<p>そのうえで、ラボ JSON の各ノードについて次のどちらかを選びます。
-- <strong>明示的に固定する</strong>：そのノードの設定に <code>"location": "hv2.mydemo.lab"</code> を記述する
-- <strong>自動選択に任せる</strong>：<code>location</code> を省略すると、その時点で CPU、RAM、ディスクの空きが十分な設定済みホストに配置されます（SSH でその場で確認）。</p>
+<p>そのうえで、ラボ JSON の各ノードについて次のどちらかを選びます。</p>
+<ul>
+<li><strong>明示的に固定する</strong>：そのノードの設定に <code>"location": "hv2.mydemo.lab"</code> を記述する</li>
+<li><strong>自動選択に任せる</strong>：<code>location</code> を省略すると、その時点で CPU、RAM、ディスクの空きが十分な設定済みホストに配置されます（SSH でその場で確認）。</li>
+</ul>
 <p><code>location</code> を指定しないノードや、ホストが 1 台だけの構成は、この機能が導入される前とまったく同じように動作します。ハイパーバイザーが 1 台のラボでは何も変わりません。</p>
 <p>ノードの <code>location</code>（ラボ全体には <code>common</code> の <code>location</code>）には、<code>central-europe</code> のような独自のラベルも指定できます。<code>/etc/lab_creation/locations.yaml</code> が、各ラベルがそれぞれのターゲットで何を指すかを定めます。1 台以上の KVM ホスト（空きリソースが最も多いものが使われます）と、各クラウドプロバイダーにおけるその場所の名前です。これにより、同じラボをどのターゲットでも同じ場所にデプロイできます。Hetzner、Scaleway、UpCloud、Exoscale ではクラウドアカウントの場所の代わりにラベルの場所が使われます。AWS、Google Cloud、Alibaba Cloud、OVHcloud ではアカウントのネットワークがその場所に属するため、アカウント自身の場所でなければなりません。ラベルにプロバイダー用のエントリがないクラウドノードは、ラボの検証時に拒否されます。ファイルの書式は <code>/usr/share/lab_creation/locations.yaml.example</code> に記載されています。</p>
 <p>プロバイダーの場所は時間とともに変わるため、プロバイダー自身から取得します。location を持つノードを作成するとき、プロバイダーが現在提供している場所を問い合わせます（クラウドアカウントごとに 1 日 1 回まで）。エントリがもう提供されていない場所を指しているラベルは、提供されている場所の一覧を示して実行を停止します。<code>lab_locations.py</code> は同じことを必要なときに行います。<code>list</code> は各ラベルと各ターゲットでの内容を表示し、<code>places --cloud-account 名前</code> はそのアカウントのプロバイダーが現在提供している場所を表示して、別の場所を指すラベルを報告します。Scaleway には場所を一覧する手段がないため、そのエントリは検査されません。</p>
@@ -386,9 +388,11 @@
 <li>使用する OS の QCOW2 イメージを、ハイパーバイザーの <code>/var/lib/libvirt/images/sources/</code> に配置</li>
 </ul>
 <aside class="callout callout-important"><p>ハイパーバイザーに事前に Python をインストールしておく必要はありません。セットアップコマンドは、openSUSE Leap / SLES 15 では <code>python311</code> を、それ以外ではディストリビューション標準の <code>python3</code>（3.9 以降）をインストールします。</p></aside>
-<p>動作確認済みのイメージ：
-- <a href="https://www.suse.com/download/sle-micro/">SLE Micro</a>：推奨。Ignition+Combustion で使用
-- openSUSE Leap Micro：サポート対象。cloud-init で使用</p>
+<p>動作確認済みのイメージ：</p>
+<ul>
+<li><a href="https://www.suse.com/download/sle-micro/">SLE Micro</a>：推奨。Ignition+Combustion で使用</li>
+<li>openSUSE Leap Micro：サポート対象。cloud-init で使用</li>
+</ul>
 <h3 id="step-1--prepare-the-hypervisor-os">ステップ 1：ハイパーバイザーの OS をインストールする</h3>
 <p>次のいずれかをハードウェアにインストールします。最小構成またはサーバー構成で十分で、ブリッジや追加パッケージを事前に用意する必要はありません。</p>
 <table>
@@ -1822,6 +1826,22 @@ build_man_pages.py --installed      # write them again after an upgrade
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> は、<code>$_vm_name</code> で指定された VM（クラスターアドオンの場合は <code>$clu_name</code> のクラスター）にインストールします</li>
 </ul>
 <p>Python のアドオンは、これらすべてを <code>addon_common.handle_common_args()</code> とモジュールレベルの <code>PLUGIN</code> 辞書から得られます。既存のアドオンのやり方に倣ってください（<code>load_definition()</code> で該当する JSON セクションを読み込み、SSH で処理を行います）。</p>
+<h3 id="add-on-version-matrix">アドオンのバージョンマトリックス</h3>
+<p>アドオンは、インストールできるバージョンを capabilities の <code>versions</code> として宣言できます（Python のアドオンでは <code>PLUGIN</code> の <code>"versions"</code> キー）。宣言は任意で、エントリの各項目も <code>version</code> 以外は任意です。宣言されていないものは検査されません。キーはアドオンの JSON セクションにあるバージョンフィールドで、エントリは新しい順に並べます。</p>
+<pre><code class="language-python">"versions": {
+    "rancher_version": [
+        {"version": "2.13",
+         "kubernetes": {"rke2": {"min": "1.32", "max": "1.34"}, "k3s": {"min": "1.32", "max": "1.34"}},
+         "os": ["sle15sp7"]},
+    ],
+}
+</code></pre>
+<ul>
+<li><code>version</code>：正確なバージョンまたは接頭辞です。<code>2.13</code> は 2.13 と 2.13.x に一致します。先頭の <code>v</code> や <code>--version </code> は、どちら側でも無視されます。</li>
+<li><code>kubernetes</code>（任意）：そのバージョンが対応する kcluster の種類です。それぞれに、両端を含む Kubernetes の範囲（<code>min</code>、<code>max</code>、major.minor 形式）を任意で指定できます。範囲が検査されるのは、kcluster の <code>clu_rel</code> が <code>v1.33.4+rke2r1</code> のようなバージョンの場合だけで、<code>stable</code> のようなチャネルの場合は検査されません。</li>
+<li><code>os</code>（任意）：アドオンを実行するノードの <code>VM_OSVARIANT</code> の値です（ノード自身の値、なければ共通の値。未設定の値は検査されません）。</li>
+</ul>
+<p>マトリックスから外れたラボもデプロイされます。<code>setup_lab.py</code> の事前チェックと Web UI のラボ検査が警告を表示し、<code>--validate</code> は <code>[WARNING]</code> 行を出力します。バージョンフィールドが空の場合は最新バージョンを意味し、検査されません。Web UI では、マトリックスを持つバージョンフィールドは宣言済みのバージョンを候補として示しますが、任意の値も引き続き入力できます。現在マトリックスを持つアドオンは、<code>rancher</code>（<code>rancher_version</code>、<code>cert_manager_ver</code>）、<code>longhorn</code>（<code>lh_version</code>）、<code>neuvector</code>（<code>nv_version</code>）です。</p>
 <p align="right"><a href="#top">↑ トップへ戻る</a></p>
 
 <hr />
@@ -2054,9 +2074,11 @@ setup_credentials.py --encrypt-existing myfile.yaml  # encrypt an already-writte
 <p>リポジトリをクローンした後、次を実行します。</p>
 <pre><code class="language-shell">git config core.hooksPath .githooks
 </code></pre>
-<p>これにより <code>.githooks/</code> のフックが有効になり、次のことを行います。
-- 毎回のコミット前に<a href="#testing">テストスイート</a>全体を実行する
-- スクリプトごとのバージョン埋め込みを管理する（後述）</p>
+<p>これにより <code>.githooks/</code> のフックが有効になり、次のことを行います。</p>
+<ul>
+<li>毎回のコミット前に<a href="#testing">テストスイート</a>全体を実行する</li>
+<li>スクリプトごとのバージョン埋め込みを管理する（後述）</li>
+</ul>
 <h3 id="how-versioning-works">バージョン管理の仕組み</h3>
 <aside class="callout callout-note"><p>これは上記の git フックがすべて処理します。<code>__LABVERSION__</code> を手で編集することはありません。</p></aside>
 <p>すべてのスクリプトには次のプレースホルダーが含まれています。</p>
