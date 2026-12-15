@@ -333,9 +333,11 @@
 <p>Un laboratoire n'est pas limité à un seul hyperviseur. Définissez <code>KVM_HOSTS</code> (séparés par des espaces) dans <code>/etc/lab_creation.cfg</code> sur la VM d'automatisation pour rendre plusieurs hyperviseurs disponibles :</p>
 <pre><code class="language-ini">KVM_HOSTS=&quot;hv1.mydemo.lab hv2.mydemo.lab hv3.mydemo.lab&quot;
 </code></pre>
-<p>Ensuite, pour chaque nœud du JSON du laboratoire :
-- <strong>fixez-le explicitement</strong> avec <code>"location": "hv2.mydemo.lab"</code> dans la configuration du nœud, ou
-- <strong>laissez la sélection automatique</strong> : omettez <code>location</code> ; le nœud est placé sur l'hôte configuré qui dispose à ce moment de suffisamment de CPU, de RAM et de disque libres (vérifié en direct via SSH).</p>
+<p>Ensuite, pour chaque nœud du JSON du laboratoire :</p>
+<ul>
+<li><strong>fixez-le explicitement</strong> avec <code>"location": "hv2.mydemo.lab"</code> dans la configuration du nœud, ou</li>
+<li><strong>laissez la sélection automatique</strong> : omettez <code>location</code> ; le nœud est placé sur l'hôte configuré qui dispose à ce moment de suffisamment de CPU, de RAM et de disque libres (vérifié en direct via SSH).</li>
+</ul>
 <p>Les nœuds sans <code>location</code> et les installations avec un seul hôte configuré se comportent exactement comme avant l'existence de cette fonction : rien ne change pour un laboratoire à un seul hyperviseur.</p>
 <p>La <code>location</code> d'un nœud, ou celle de <code>common</code> pour tout le lab, peut aussi être une étiquette de votre choix, comme <code>central-europe</code>. <code>/etc/lab_creation/locations.yaml</code> indique ce qu'est chaque étiquette sur chaque cible : un ou plusieurs hôtes KVM (celui qui a le plus de ressources libres est utilisé) et le nom que chaque fournisseur cloud donne au lieu. Le même lab est alors déployé au même endroit sur n'importe quelle cible. Chez Hetzner, Scaleway, UpCloud et Exoscale, le lieu de l'étiquette remplace celui du compte cloud ; chez AWS, Google Cloud, Alibaba Cloud et OVHcloud, ce doit être le lieu du compte lui-même, car le réseau du compte lui appartient. Un nœud cloud dont l'étiquette n'a pas d'entrée pour son fournisseur est refusé à la validation du lab. <code>/usr/share/lab_creation/locations.yaml.example</code> documente le fichier.</p>
 <p>Les lieux d'un fournisseur changent avec le temps, ils sont donc lus auprès du fournisseur lui-même. À la création d'un nœud avec une location, on demande au fournisseur quels lieux il propose maintenant, au plus une fois par jour et par compte cloud, et une étiquette dont l'entrée nomme un lieu qu'il ne propose plus arrête l'exécution avec les lieux qu'il propose. <code>lab_locations.py</code> fait la même chose à la demande : <code>list</code> affiche chaque étiquette avec ce qu'elle est sur chaque cible, et <code>places --cloud-account NOM</code> affiche ce que propose maintenant le fournisseur de ce compte et signale chaque étiquette nommant un autre lieu. Scaleway ne permet pas de lister ses lieux, ses entrées ne sont donc pas vérifiées.</p>
@@ -386,9 +388,11 @@
 <li>Une image QCOW2 du système choisi placée dans <code>/var/lib/libvirt/images/sources/</code> sur l'hyperviseur</li>
 </ul>
 <aside class="callout callout-important"><p>L'hyperviseur n'a pas besoin de Python au préalable : la commande d'installation installe <code>python311</code> sur openSUSE Leap / SLES 15 et le <code>python3</code> de la distribution (3.9 ou plus récent) partout ailleurs.</p></aside>
-<p>Images testées :
-- <a href="https://www.suse.com/download/sle-micro/">SLE Micro</a> : recommandée, utilisée avec Ignition+Combustion
-- openSUSE Leap Micro : prise en charge, utilisée avec cloud-init</p>
+<p>Images testées :</p>
+<ul>
+<li><a href="https://www.suse.com/download/sle-micro/">SLE Micro</a> : recommandée, utilisée avec Ignition+Combustion</li>
+<li>openSUSE Leap Micro : prise en charge, utilisée avec cloud-init</li>
+</ul>
 <h3 id="step-1--prepare-the-hypervisor-os">Étape 1 : installer le système de l'hyperviseur</h3>
 <p>Installez l'un de ces systèmes sur votre matériel ; une installation minimale ou serveur suffit, sans bridge ni paquet supplémentaire au préalable :</p>
 <table>
@@ -1824,6 +1828,22 @@ build_man_pages.py --installed      # write them again after an upgrade
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> l'installe sur la VM indiquée dans <code>$_vm_name</code> (et sur le cluster de <code>$clu_name</code> pour un module de cluster)</li>
 </ul>
 <p>Un module Python obtient tout cela grâce à <code>addon_common.handle_common_args()</code> et à un dictionnaire <code>PLUGIN</code> au niveau du module ; inspirez-vous d'un module existant (chargez la section JSON correspondante avec <code>load_definition()</code> et faites le travail via SSH).</p>
+<h3 id="add-on-version-matrix">Matrice des versions des modules</h3>
+<p>Un module peut déclarer les versions qu'il sait installer, sous <code>versions</code> dans ses capacités (dans un module Python, une clé <code>"versions"</code> dans <code>PLUGIN</code>). C'est facultatif, tout comme chaque partie d'une entrée sauf <code>version</code> ; ce qui n'est pas déclaré n'est pas vérifié. La clé est un champ de version de la section JSON du module ; ses entrées vont de la plus récente à la plus ancienne :</p>
+<pre><code class="language-python">"versions": {
+    "rancher_version": [
+        {"version": "2.13",
+         "kubernetes": {"rke2": {"min": "1.32", "max": "1.34"}, "k3s": {"min": "1.32", "max": "1.34"}},
+         "os": ["sle15sp7"]},
+    ],
+}
+</code></pre>
+<ul>
+<li><code>version</code> : une version exacte ou un préfixe ; <code>2.13</code> correspond à 2.13 et 2.13.x. Un <code>v</code> initial ou <code>--version </code> est ignoré des deux côtés.</li>
+<li><code>kubernetes</code> (facultatif) : les types de kcluster pris en charge par la version, chacun avec une plage Kubernetes facultative, bornes comprises (<code>min</code>, <code>max</code>, sous la forme major.minor). La plage n'est vérifiée que si le <code>clu_rel</code> du kcluster est une version (p. ex. <code>v1.33.4+rke2r1</code>) et non un canal comme <code>stable</code>.</li>
+<li><code>os</code> (facultatif) : les valeurs <code>VM_OSVARIANT</code> des nœuds sur lesquels le module s'exécute (celle du nœud, sinon la valeur commune ; les valeurs non définies ne sont pas vérifiées).</li>
+</ul>
+<p>Un lab hors de la matrice est tout de même déployé : la vérification préalable de <code>setup_lab.py</code> et les vérifications du lab dans l'interface web affichent un avertissement, et <code>--validate</code> écrit une ligne <code>[WARNING]</code>. Un champ de version vide désigne la dernière version et n'est pas vérifié. Dans l'interface web, un champ de version doté d'une matrice propose les versions déclarées et accepte toujours n'importe quelle valeur. Modules qui ont aujourd'hui une matrice : <code>rancher</code> (<code>rancher_version</code>, <code>cert_manager_ver</code>), <code>longhorn</code> (<code>lh_version</code>) et <code>neuvector</code> (<code>nv_version</code>).</p>
 <p align="right"><a href="#top">↑ retour en haut</a></p>
 
 <hr />
@@ -2056,9 +2076,11 @@ setup_credentials.py --encrypt-existing myfile.yaml  # encrypt an already-writte
 <p>Après avoir cloné le dépôt, lancez :</p>
 <pre><code class="language-shell">git config core.hooksPath .githooks
 </code></pre>
-<p>Cela active les hooks de <code>.githooks/</code>, qui :
-- lancent la <a href="#testing">suite de tests</a> complète avant chaque commit
-- gèrent l'estampillage de version de chaque script (voir ci-dessous)</p>
+<p>Cela active les hooks de <code>.githooks/</code>, qui :</p>
+<ul>
+<li>lancent la <a href="#testing">suite de tests</a> complète avant chaque commit</li>
+<li>gèrent l'estampillage de version de chaque script (voir ci-dessous)</li>
+</ul>
 <h3 id="how-versioning-works">Fonctionnement du versionnage</h3>
 <aside class="callout callout-note"><p>Tout est géré par les hooks git ci-dessus : vous ne modifiez jamais <code>__LABVERSION__</code> à la main.</p></aside>
 <p>Chaque script contient le marqueur :</p>
