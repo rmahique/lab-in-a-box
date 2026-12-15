@@ -1,16 +1,24 @@
 #!/bin/bash
 # What docs/build_docs.py builds: one page per topic and language, each with its own title, description, language
 # and address, naming its translations; the same row of tabs on every page; no link or anchor that leads nowhere;
-# the single-page addresses forwarded; sitemap.xml listing every page and robots.txt naming the sitemap. Builds a
-# copy of docs/ and media/, never the repository's own.
+# the single-page addresses forwarded; sitemap.xml listing every page and robots.txt naming the sitemap; and the
+# pages in docs/ being what the builder writes from docs/src/ today. Builds a copy of docs/ and media/, never the
+# repository's own.
 # Independent container — see tests/run_tests.sh.
-# Tests-paths: docs/build_docs.py docs/src/
+# Tests-paths: docs/ media/
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit
 
 _site=$(mktemp -d)
 cp -r docs media "$_site"/ || exit 1
 python3.11 "$_site/docs/build_docs.py" > /dev/null || { echo "FAIL: docs/build_docs.py did not build"; exit 1; }
+
+_stale=$(diff -rq -x __pycache__ docs "$_site/docs")
+if [[ -n "$_stale" ]]; then
+    echo "FAIL: docs/ is not what docs/build_docs.py builds; run it and commit the result:"
+    echo "$_stale" | head -20
+    exit 1
+fi
 
 python3.11 - "$_site/docs" <<'PY'
 import json
