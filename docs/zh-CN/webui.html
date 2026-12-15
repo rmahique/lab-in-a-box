@@ -306,7 +306,7 @@ footer.site {
   <code>clu_rel</code> 就是这种情况：一个字段服务于四个 Kubernetes 发行版，而它们对版本的命名各不相同，
   因此选择 <code>clu_type</code> 会把可选的版本缩小到该发行版自己的版本。</li>
 </ul>
-<p>这些版本列表来自 <code>refresh_hypervisor_status.py</code> 以 root 身份写入的状态快照，它最多每天读取一次各发行版自己的 git 标签。CGI 本身从不去查询发行版的仓库，原因与它从不查询虚拟机管理程序相同：它以 Web 服务器用户的身份运行，不做任何缓慢或需要特权的工作。
+<p>这些版本列表来自 <code>refresh_hypervisor_status.py</code> 以 root 身份写入的状态快照，它最多每天读取一次各发行版自己的 git 标签。CGI 本身从不去查询发行版的仓库，原因与它从不查询虚拟化主机相同：它以 Web 服务器用户的身份运行，不做任何缓慢或需要特权的工作。
 快照中还没有这些列表时，该字段保持为自由文本；列表之外的版本也总是被接受，因此今天上午发布的版本，在任何一次刷新看到它之前就可以安装。</p>
 <p>因此，新字段、新组件和新的嵌套部分都无需修改界面即可渲染。唯一固定的约定是这套很小的架构词汇，而它存在于定义中，而不是界面中。</p>
 <h2 id="architecture">架构</h2>
@@ -533,15 +533,15 @@ sudo systemctl restart apache2                    # 'httpd' on RHEL family
    通常的方式运行它，即 <code>setup_lab.py &lt;lab&gt;.json</code>，或者使用 <strong>Create lab</strong>。</li>
 </ol>
 <h2 id="simplify--the-step-by-step-builder">Simplify：分步构建器</h2>
-<p>Lab 面板上的 <strong>Simplify</strong> 会在页面上打开一个对话框，通过问几个问题来代替让您绘制实验室。它适用于形态常见的实验室：一个 Kubernetes 集群、一台带客户端的 Multi-Linux Manager 服务器、一个 SUSE Virtualization (Harvester) 集群、普通虚拟机，或者本安装随附的某个示例实验室。选一个，回答问题，服务器就会构建出定义。画布、目录和 lab 面板仍保持在下面原处，而且<strong>访问其中任何内容都无需登录</strong>：问题和定义由公共 API 负责，架构和 Validate 也是如此。登录只多出一项：在“where”问题中按名称列出凭据存储中的云账户；不登录时，只提供这台虚拟机管理程序这一个后端。</p>
+<p>Lab 面板上的 <strong>Simplify</strong> 会在页面上打开一个对话框，通过问几个问题来代替让您绘制实验室。它适用于形态常见的实验室：一个 Kubernetes 集群、一台带客户端的 Multi-Linux Manager 服务器、一个 SUSE Virtualization (Harvester) 集群、普通虚拟机，或者本安装随附的某个示例实验室。选一个，回答问题，服务器就会构建出定义。画布、目录和 lab 面板仍保持在下面原处，而且<strong>访问其中任何内容都无需登录</strong>：问题和定义由公共 API 负责，架构和 Validate 也是如此。登录只多出一项：在“where”问题中按名称列出凭据存储中的云账户；不登录时，只提供这台虚拟化主机这一个后端。</p>
 <p>它决定什么，又询问什么：</p>
 <ul>
-<li><strong>在哪里构建始终会被询问</strong>，因为其他任何内容都无法推断它：这台虚拟机管理程序，或者凭据存储中的某个云账户。</li>
+<li><strong>在哪里构建始终会被询问</strong>，因为其他任何内容都无法推断它：这台虚拟化主机，或者凭据存储中的某个云账户。</li>
 <li><strong>从不询问地址。</strong>定义中完全不带 <code>myip</code>，因此运行时会从实验室自己的子网中分配每个地址，而这个子网就是这台自动化节点自己的网络，由它的默认路由读取得出。</li>
 <li><strong>规格来自各产品的文档</strong>（<code>libs/sizing.py</code>），按节点计算，取决于该节点将运行什么：RKE2 服务器、K3s 代理、Rancher 节点、带其卷的 Multi-Linux Manager 服务器、Harvester 节点。</li>
 <li><strong>名称会成为实验室自己的 DNS 区域</strong>，每个实验室一个区域，这正是项目其余部分所期望的。</li>
 <li><strong>只提供无需配置的附加组件。</strong>每个附加组件都会被询问一次并缓存结果：它自己的 <code>--validate</code> 是否接受完全不对它做任何配置的实验室；大约一半可以。其余的需要凭据、必填字段，或者只有您才能做的选择，而这些要在画布上添加。</li>
-<li><strong>后面的问题可以取决于前面的问题。</strong>虚拟化工作流构建一个一到三个节点的 SUSE Virtualization (Harvester) 集群，并且不问附加组件或镜像的问题：本项目不会在 Harvester 集群上安装附加组件，其节点运行 Harvester 自己的安装程序，或者从 AMI 启动。“Where to build it”会按名称提供虚拟机管理程序状态所报告的每台 KVM 虚拟机管理程序，以及 AWS 账户。在虚拟机管理程序上，每个节点都在它上面创建，随后有两个问题：节点如何安装（netboot，默认值，或发行版 ISO），以及发行文件来自何处（对 Harvester 社区版发行版留空，或者填写从 SCC 下载的 SUSE Virtualization 文件的位置，可以是 http(s) 或 <code>file://</code> URL，也可以是路径）。在 AWS 账户上，它改为询问 Harvester AMI，节点运行时启用嵌套虚拟化。集群的加入令牌及其节点的密码（<code>harvester_password</code>，用于 <code>rancher</code> 用户）会自动生成，密码显示在摘要中。</li>
+<li><strong>后面的问题可以取决于前面的问题。</strong>虚拟化工作流构建一个一到三个节点的 SUSE Virtualization (Harvester) 集群，并且不问附加组件或镜像的问题：本项目不会在 Harvester 集群上安装附加组件，其节点运行 Harvester 自己的安装程序，或者从 AMI 启动。“Where to build it”会按名称提供虚拟化主机状态所报告的每台 KVM 虚拟化主机，以及 AWS 账户。在虚拟化主机上，每个节点都在它上面创建，随后有两个问题：节点如何安装（netboot，默认值，或发行版 ISO），以及发行文件来自何处（对 Harvester 社区版发行版留空，或者填写从 SCC 下载的 SUSE Virtualization 文件的位置，可以是 http(s) 或 <code>file://</code> URL，也可以是路径）。在 AWS 账户上，它改为询问 Harvester AMI，节点运行时启用嵌套虚拟化。集群的加入令牌及其节点的密码（<code>harvester_password</code>，用于 <code>rancher</code> 用户）会自动生成，密码显示在摘要中。</li>
 <li><strong>Kubernetes 发行版就是实验室格式自己的那些。</strong>它们来自 <code>clu_type</code> 枚举（<code>libs/lab_schema_base.py</code>），因此 RKE2、K3s 和上游 Kubernetes 都会提供，而新增到架构中的发行版无需修改构建器就会出现在这里。上游安装的是指定的次版本，而不是通道，实验室就以该版本构建。</li>
 <li><strong>Kubernetes 实验室会询问集群数量以及每个集群的节点数量</strong>，默认三个，从不询问服务器和代理各有多少：角色由数量决定。一个节点是服务器，两个节点是一个服务器加一个代理（两台服务器在丢失一台时无法保持仲裁），三个节点都是服务器，超过三个的节点是代理。所选的附加组件放在第一个集群上。</li>
 <li><strong>Multi-Linux 实验室的服务器启动其附加组件偏好的系统</strong>，该偏好读取自附加组件自己的 <code>server_images</code> 能力：对于 SUSE Multi-Linux Manager，是 SL Micro 6.2 或 6.1，其次是 SLES 16 或 15 SP7，它在该节点上通过 <code>mgradm</code> 和 podman 安装（<code>smlm_deployment: "podman"</code>）；对于 Uyuni，是 openSUSE Leap 16，其次是 15.6。取用该系统中报告的最新镜像，只有当安装报告其中一个都没有时，才会询问镜像问题。</li>

@@ -270,6 +270,29 @@ footer.site {
 </ul>
 <h3 id="step-1--prepare-the-hypervisor-os">Schritt 1 — Das Hypervisor-Betriebssystem installieren</h3>
 <p>Installieren Sie eines dieser Systeme auf Ihrer Hardware: openSUSE Leap / SLES 15 SP6+ & 16, Debian 12 & 13, Ubuntu 22.04 & 24.04, RHEL / Rocky Linux / AlmaLinux / CentOS Stream 9 & 10, Fedora. Eine Minimal- oder Server-Installation genügt; eine Bridge oder zusätzliche Pakete werden vorher nicht benötigt.</p>
+<table>
+<thead>
+<tr>
+<th>Familie</th>
+<th>Versionen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>openSUSE Leap, SLES</td>
+<td>15 (SP6+), 16</td>
+</tr>
+<tr>
+<td>Debian, Ubuntu</td>
+<td>Debian 12, 13; Ubuntu 22.04, 24.04</td>
+</tr>
+<tr>
+<td>RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Fedora</td>
+<td>9, 10; aktuelles Fedora</td>
+</tr>
+</tbody>
+</table>
+<p>Andere Versionen dieser Familien erhalten die neueste passende Paketliste mit einer Warnung, dass sie dafür nicht verifiziert wurde. SLES benötigt einen Registrierungscode (wird während des Setups abgefragt), sofern der Host nicht bereits registriert ist.</p>
 <p>Auf Hypervisoren der RHEL-Familie und Fedora wird der Host vollständig eingerichtet, die Automation-VM kann dort aber noch nicht gebaut werden: libguestfs kann auf diesen Systemen das btrfs-Dateisystem ihres openSUSE-Leap-Images nicht lesen. Erstellen Sie den Automation-Knoten vorerst auf einem Host einer anderen Distributionsfamilie.</p>
 <details>
 <summary>Bootfähigen USB-Stick unter Linux erstellen</summary>
@@ -293,23 +316,67 @@ diff /tmp/part*
 dd if=SLE-15-SP6-Online-x86_64-GM-Media1.iso of=/dev/sdX bs=4k &amp;&amp; sync
 </code></pre>
 
-
 </details>
 
 <h3 id="step-2--bootstrap-the-setup-scripts">Schritt 2 — Den Setup-Befehl ausführen</h3>
 <p>Auf dem Hypervisor, als root:</p>
 <pre><code class="language-shell">curl -fsSL https://raw.githubusercontent.com/SUSE-Technical-Marketing/lab-in-a-box/main/install_demo_server_scripts.sh | sudo bash
 </code></pre>
-<p>Der Befehl installiert git und Python, lädt lab-in-a-box nach <code>/var/tmp/setup_demo_server/</code> und übernimmt die Lab-Einstellungen aus den Optionen und den Werten dieses Hosts; mit <code>--interactive</code> fragt er jede einzeln ab, mit diesen Werten als Vorgabe: Bridge- oder NAT-Netzwerk, DNS-Domain des Labs, IP-Adresse und root-Passwort der Automation-VM (unter SLES zusätzlich der Registrierungscode). Danach installiert er die Hypervisor-Pakete, macht die NIC mit der Default-Route zum Port der Bridge <code>br0</code>, wobei der Host seine Adresse behält (antwortet das Gateway nicht mehr, wird die vorherige Netzwerkkonfiguration automatisch wiederhergestellt), und erstellt die Automation-VM.</p>
+<p>Es installiert git und Python, lädt lab-in-a-box nach <code>/var/tmp/setup_demo_server/</code> und führt <code>setup_demo_server/setup_kvm_node.py</code> aus. Die Lab-Einstellungen stammen aus den Optionen und den eigenen Werten dieses Hosts; mit <code>--interactive</code> werden stattdessen alle einzeln abgefragt, wobei diese Werte als Vorgabe dienen:</p>
+<ul>
+<li><strong>Lab-Netzwerk</strong>: <code>bridge</code> legt die Lab-VMs in das LAN des Hosts; <code>nat</code> verwendet stattdessen ein privates libvirt-Netzwerk (für einen Laptop oder einen Host mit nur einer Netzwerkkarte)</li>
+<li><strong>Lab-DNS-Domain</strong> (Standard <code>mydemo.lab</code>), die <strong>IP-Adresse der Automatisierungs-VM</strong> (eine freie Adresse im Lab-Netzwerk wird vorgeschlagen) und deren <strong>Root-Passwort</strong></li>
+<li>Unter SLES der <strong>Registrierungscode</strong></li>
+</ul>
+<p>Netzwerk, Gateway, DNS-Server, Zeitzone und SSH-Schlüssel (<code>~/.ssh/id_ed25519.pub</code>, wird bei Bedarf erstellt) werden vom Host übernommen. Die Antworten werden nach <code>setup_demo_server/lab.cfg</code> geschrieben; nach einer Zusammenfassung (und, mit <code>--interactive</code>, einer Bestätigung) führt das Setup Folgendes aus:</p>
+<ol>
+<li>installiert die Hypervisor-Pakete für die erkannte Distribution (auf Hosts der RHEL-Familie werden EPEL und CRB aktiviert);</li>
+<li>macht im Bridge-Modus die Netzwerkkarte mit der Default-Route zu einem Port von <code>br0</code> und behält dabei die Adresse des Hosts. NetworkManager, netplan, wicked, systemd-networkd und ifupdown werden unterstützt. Ein Timer stellt die vorherige Netzwerkkonfiguration wieder her, sofern das Gateway nicht weiterhin über die Bridge antwortet, sodass eine fehlgeschlagene Änderung den Host nicht unerreichbar machen kann;</li>
+<li>konfiguriert libvirt und erstellt die Automatisierungs-VM.</li>
+</ol>
 <p>Jede Einstellung lässt sich als Option angeben, etwa für unbeaufsichtigte Läufe aus cloud-init:</p>
 <pre><code class="language-shell">curl -fsSL https://raw.githubusercontent.com/SUSE-Technical-Marketing/lab-in-a-box/main/install_demo_server_scripts.sh \
   | sudo bash -s -- --domain mydemo.lab --automation-ip 192.168.8.71 --root-password 'secret'
 </code></pre>
+<p>Ohne <code>--root-password</code> (oder <code>LAB_ROOT_PASSWORD</code>) wird ein Passwort erzeugt und am Ende ausgegeben, es sei denn, <code>--interactive</code> fragt danach. Mit <code>python3 /var/tmp/setup_demo_server/setup_demo_server/setup_kvm_node.py --help</code> werden alle Optionen angezeigt.</p>
 <h3 id="step-3--configure-and-run-the-kvm-node-setup">Schritt 3 — Setup erneut ausführen oder ändern</h3>
-<p>Ein erneuter Lauf verwendet die vorhandene <code>setup_demo_server/lab.cfg</code>; <code>--reconfigure</code> fragt alles neu ab. Um <code>lab.cfg</code> vor jeder Änderung selbst zu bearbeiten, laden Sie nur den Code:</p>
+<p>Bei erneuter Ausführung des Befehls wird das vorhandene <code>lab.cfg</code> unverändert verwendet; Optionen, die auf dessen Einstellungen abgebildet sind (zum Beispiel <code>--network-mode nat</code>), aktualisieren diese zuerst, und <code>--reconfigure</code> fragt wieder alles ab. Um <code>lab.cfg</code> zu prüfen oder zu bearbeiten, bevor etwas geändert wird, laden Sie nur den Code:</p>
 <pre><code class="language-shell">curl -fsSL https://raw.githubusercontent.com/SUSE-Technical-Marketing/lab-in-a-box/main/install_demo_server_scripts.sh | sudo bash -s -- --fetch-only
 </code></pre>
-<p><code>setup_kvm_node.py &lt;IP&gt;</code> richtet einen anderen Rechner per SSH ein; <code>setup_kvm_node.py --help</code> zeigt alle Optionen.</p>
+<p>Um einen anderen Rechner von diesem aus einzurichten, geben Sie dessen Adresse an; der Code wird per SSH dorthin kopiert, und dieselben Optionen gelten:</p>
+<pre><code class="language-shell">python3 /var/tmp/setup_demo_server/setup_demo_server/setup_kvm_node.py &lt;IP&gt;
+</code></pre>
+<p>Wichtige Einstellungen in <code>lab.cfg</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Einstellung</th>
+<th>Beschreibung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_network_mode</code>, <code>_bridge_name</code>, <code>_bridge_nic</code></td>
+<td>Bridge- oder NAT-Netzwerk; die Bridge, an die die Lab-VMs angebunden werden, und die Netzwerkkarte, die ihr Port wird</td>
+</tr>
+<tr>
+<td><code>_mynet</code>, <code>_mygw</code>, <code>_mydns</code>, <code>_myip</code></td>
+<td>Lab-Netzwerk, Gateway, Upstream-DNS und die Adresse der Automatisierungs-VM</td>
+</tr>
+<tr>
+<td><code>ROOT_PWD_HASH</code>, <code>ROOT_SSH_PUB_KEY</code></td>
+<td>Passwort-Hash des Root-Benutzers der Automatisierungs-VM und der SSH-Schlüssel, der sich anmelden darf</td>
+</tr>
+<tr>
+<td><code>AUTOMATION_HOSTNAME</code></td>
+<td>Hostname der Automatisierungs-VM (z. B. <code>automation.mydemo.lab</code>)</td>
+</tr>
+<tr>
+<td><code>_QCOW_IMAGE</code></td>
+<td>Dateiname des QCOW2-Quell-Images</td>
+</tr>
+</tbody>
+</table>
 <h3 id="step-4--configure-the-automation-vm">Schritt 4 — Automatisierungs-VM konfigurieren</h3>
 <p>Verbinden Sie sich per SSH mit der Automatisierungs-VM und installieren Sie die Lab-Skripte:</p>
 <pre><code class="language-shell">ssh &lt;AUTOMATION_HOSTNAME&gt;

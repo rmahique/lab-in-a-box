@@ -336,6 +336,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-security"></a></p>
@@ -392,6 +393,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-smlm"></a></p>
@@ -432,6 +434,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-storage"></a></p>
@@ -464,6 +467,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-collaboration"></a></p>
@@ -488,6 +492,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-cicd"></a></p>
@@ -516,7 +521,7 @@ footer.site {
 </tr>
 <tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
-<td>SUSE Application Collection</td>
+<td>SUSE Application Collection: Helm にログインし、デフォルトでは同じ kcluster 上の Rancher も必須とし、Collection を実際の Rancher の ClusterRepo(Apps &amp; Marketplace UI)として登録します。Rancher がまだ起動していない場合は自動的に再試行します(<code>appcollection_standalone: true</code> を指定すると、その両方をスキップし、Helm CLI のみとなり、Rancher への依存はなくなります)。<code>rancher</code> アドオン自身の <code>rancher_install_appcollection</code> でも、別の <code>appcollection</code> アドオンのエントリなしでこれを起動できます。</td>
 </tr>
 <tr>
 <td><a href="https://www.stackstate.com/"><code>stackpack</code></a></td>
@@ -540,6 +545,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-ai"></a></p>
@@ -752,6 +758,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-virt"></a></p>
@@ -801,6 +808,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-demos"></a></p>
@@ -895,13 +903,13 @@ footer.site {
 
 <p>新しいアドオンを追加するには：任意の言語で実行可能ファイル <code>scripts/install_&lt;name&gt;</code> を作成し（拡張子の有無は問いません。<code>install_&lt;name&gt;.py</code>、<code>install_&lt;name&gt;.sh</code>、コンパイル済みバイナリなど）、必要に応じて <code>templates/addons/&lt;name&gt;/</code> にテンプレートを置き、JSON の <code>addons</code> 配列で <code>"&lt;name&gt;"</code> を指定します。<code>install_automation_node_scripts.sh</code> がこれを <code>/usr/local/bin/install_&lt;name&gt;</code> としてインストールし、<code>setup_lab.py</code> と Web UI はそのコマンドラインインターフェースだけを通じて利用します。</p>
 <ul>
-<li><code>install_&lt;name&gt; --schema json</code> は、<code>capabilities</code> オブジェクト（<code>targets</code>、<code>layers</code>、<code>requires_kubernetes</code>、<code>aux_services</code>）を含むスキーマを JSON で出力します。<code>--schema yaml</code> は同じ内容を YAML で出力します</li>
+<li><code>install_&lt;name&gt; --schema json</code> はスキーマを JSON で出力し、<code>capabilities</code> オブジェクト(<code>targets</code>、<code>layers</code>、<code>requires_kubernetes</code>、<code>aux_services</code>、<code>versions</code>)も含まれます。<code>--schema yaml</code> は同じ内容を YAML で出力します</li>
 <li><code>install_&lt;name&gt; --capabilities</code> は同じ capabilities を JSON で出力します</li>
-<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> は、設定が無効な場合に <code>[ERROR]</code> 行を出力し、0 以外で終了します</li>
+<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> は、設定が無効な場合に <code>[ERROR]</code> 行を出力して、ゼロ以外のコードで終了します。<code>[WARNING]</code> 行(バージョンマトリックス)は終了コードを変更しません</li>
 <li><code>install_&lt;name&gt; --version</code> と <code>--help</code></li>
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> は、<code>$_vm_name</code> で指定された VM（クラスターアドオンの場合は <code>$clu_name</code> のクラスター）にインストールします</li>
 </ul>
-<p>Python のアドオンは、これらすべてを <code>addon_common.handle_common_args()</code> とモジュールレベルの <code>PLUGIN</code> 辞書から得られます。既存のアドオンのやり方に倣ってください（<code>load_definition()</code> で該当する JSON セクションを読み込み、SSH で処理を行います）。</p>
+<p>Python アドオンは、これらすべてを <code>addon_common.handle_common_args()</code> とモジュールレベルの <code>PLUGIN</code> dict から取得します。<a href="addons.html">アドオンガイド</a>では、契約全体、スキーマ、アドオンが設定を読み取る方法、<code>check_addon.py</code> によるテスト方法を説明しています。<code>examples/addons/</code> には Python と bash の例があります。</p>
 <h3 id="add-on-version-matrix">アドオンのバージョンマトリックス</h3>
 <p>アドオンは、インストールできるバージョンを capabilities の <code>versions</code> として宣言できます（Python のアドオンでは <code>PLUGIN</code> の <code>"versions"</code> キー）。宣言は任意で、エントリの各項目も <code>version</code> 以外は任意です。宣言されていないものは検査されません。キーはアドオンの JSON セクションにあるバージョンフィールドで、エントリは新しい順に並べます。</p>
 <pre><code class="language-python">"versions": {

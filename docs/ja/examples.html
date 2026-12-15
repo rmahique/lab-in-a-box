@@ -366,7 +366,6 @@ setup_lab.py --keep rancher-cluster.json
 <li><strong>アクセス</strong>: ノードは <code>rancher</code> ユーザー向けに自動化ノードの SSH 鍵を受け付け（Harvester は root の SSH を禁止しています）、パスワードはラボの <code>ROOT_PWD_HASH</code> です。AWS ではセキュリティグループに 80、443、6443、9345 と自身のインスタンス間の全通信が許可されます。クラスタが起動すると <code>setup_lab.py</code> が UI のアドレス（<code>https://&lt;作成ノード&gt;/</code>）を表示し、kubeconfig を <code>/etc/lab_creation/harvester-&lt;クラスタ&gt;.kubeconfig</code> に保持します。</li>
 <li><strong>AWS での制限</strong>: VIP は作成ノードに留まります（AWS はセカンダリ IP を移動しないため、フェイルオーバーしません）。EC2 は他の MAC アドレスのフレームを破棄するため、Harvester の VM はブリッジした VLAN ネットワークを使えません。Harvester クラスタにはまだアドオンをインストールしません。各ノードの費用は、そのインスタンスタイプの時間単価に 250 GiB の EBS を加えたおおよその額です。</li>
 </ul>
-
 <h3 id="reusable-machine-images">再利用できるマシンイメージ</h3>
 <p>インストールに何時間もかかる製品は、一度だけインストールする価値があります。SUSE Multi-Linux Manager は 1 日以上かかる明確な例です。ノードに <code>keep_image</code> を与えると、その製品のイメージが既にあればそれからノードを構築し、なければ 1 つ保存します。</p>
 <pre><code class="language-json">"nodes": {
@@ -387,7 +386,6 @@ setup_lab.py --keep rancher-cluster.json
 </tbody>
 </table>
 <p><code>lab_image.py</code> は同じことを特定のラボのバックエンドに対して手で行います。<code>find</code> は製品のイメージがあればそれを表示し、<code>capture</code> はノードを現状のままイメージにし、<code>import</code> はプロバイダーがオブジェクトストレージや URL から読むディスクを登録します。取得はプロバイダーが必要とする場合に VM を停止または再起動します。GCP では停止してから再び起動します。使用中のディスクから取ったイメージは、初回起動時に自分を修復しなければならないことがあるためです。</p>
-
 <h3 id="deploying-a-legacy-image-centos-7">古いイメージのデプロイ（CentOS 7）</h3>
 <p>CentOS 7（および同程度に古い既製の <code>.qcow2</code> イメージ）には Ignition/Combustion も
 cloud-init も組み込まれていないため、<code>config_method</code> は <code>virt_customize</code> にする必要があります

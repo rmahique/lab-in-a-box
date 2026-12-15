@@ -303,7 +303,7 @@ footer.site {
 </ol>
 <pre><code class="language-shell">dig +short node101.mydemo.lab rancher.mydemo.lab
 </code></pre>
-<p>Beide Namen sollten <code>192.168.88.101</code> zurückgeben. Der Ingress-Hostname von Rancher ist der Wert von <code>rancher_shorthn</code>, also <code>rancher`, unter der <code>mydomain</code> des Clusters.</p>
+<p>Beide sollten <code>192.168.88.101</code> zurückgeben (der Ingress-Hostname von Rancher ist der Wert <code>rancher_shorthn</code>, <code>rancher</code>, unter <code>mydomain</code> des Clusters).</p>
 <ol start="4">
 <li>
 <p><strong>Anmelden.</strong> Öffnen Sie <code>https://rancher.mydemo.lab</code> (selbstsigniertes Zertifikat, Ihr Browser warnt einmal) und melden Sie sich mit <code>rancher_initial_pwd</code> aus <code>/etc/lab_creation.cfg</code> auf der Automatisierungs-VM an.</p>
@@ -394,7 +394,7 @@ iptables -L LAB_PORTFWD_FWD -n -v            # matching FORWARD-chain ACCEPT rul
 </code></pre>
 <p>Die Ports 80 und 443 werden standardmäßig ebenfalls weitergeleitet. Über Port 80 läuft der HTTP-Server für die Bereitstellungsdateien, über Port 443 die HTTPS-Listener der <a href="index.html#web-ui-lab-builder">Web-UI</a>, sobald Sie sie eingerichtet haben. Beide sind auf dieselbe Weise über die echte IP des Hypervisors erreichbar.</p>
 <ol start="5">
-<li><strong>Weiterleitung für eine Lab-VM hinzufügen</strong>, nicht nur für die Automatisierungs-VM selbst. Geben Sie diesem Knoten ein Feld <code>forwarded_ports</code> und aktivieren Sie den Dienst <code>portforward` einmalig in <code>common.services</code>:</li>
+<li><strong>Weiterleitung für eine Lab-VM hinzufügen</strong>, nicht nur für die Automatisierungs-VM selbst: Geben Sie diesem Knoten ein Feld <code>forwarded_ports</code> und aktivieren Sie den Dienst <code>portforward</code> einmalig in <code>common.services</code>:</li>
 </ol>
 <pre><code class="language-jsonc">{
   "nodes": {

@@ -366,7 +366,6 @@ setup_lab.py --keep rancher-cluster.json
 <li><strong>Acceso</strong>: los nodos aceptan la clave SSH del nodo de automatización para el usuario <code>rancher</code> (Harvester bloquea el SSH de root) y el <code>ROOT_PWD_HASH</code> del laboratorio como contraseña. En AWS el grupo de seguridad recibe los puertos 80, 443, 6443 y 9345 y todo el tráfico entre sus propias instancias. Cuando el clúster está listo, <code>setup_lab.py</code> muestra la dirección de la interfaz (<code>https://&lt;nodo creador&gt;/</code>) y guarda el kubeconfig en <code>/etc/lab_creation/harvester-&lt;clúster&gt;.kubeconfig</code>.</li>
 <li><strong>Límites en AWS</strong>: la VIP permanece en el nodo creador (AWS no mueve una IP secundaria, así que no hay conmutación); EC2 descarta las tramas con direcciones MAC ajenas, por lo que las VMs de Harvester no pueden usar redes VLAN en puente; todavía no se instalan complementos en un clúster Harvester; cada nodo cuesta aproximadamente lo que cuesta su tipo de instancia por hora más 250 GiB de EBS.</li>
 </ul>
-
 <h3 id="reusable-machine-images">Imágenes de máquina reutilizables</h3>
 <p>Un producto que tarda horas en instalarse merece instalarse una sola vez. SUSE Multi-Linux Manager es el caso evidente, con más de un día. Dé a un nodo <code>keep_image</code> y el laboratorio lo construirá a partir de la imagen de ese producto siempre que ya exista, y guardará una cuando no exista.</p>
 <pre><code class="language-json">"nodes": {
@@ -387,7 +386,6 @@ setup_lab.py --keep rancher-cluster.json
 </tbody>
 </table>
 <p><code>lab_image.py</code> hace lo mismo a mano contra el backend de un laboratorio concreto: <code>find</code> muestra la imagen de un producto si la hay, <code>capture</code> crea una imagen de un nodo tal como está y <code>import</code> registra un disco que el proveedor lee de un almacenamiento de objetos o de una URL. La captura detiene o reinicia la VM cuando el proveedor lo necesita, en GCP deteniéndola y volviéndola a arrancar, porque una imagen tomada de un disco en uso puede tener que repararse en el primer arranque.</p>
-
 <h3 id="deploying-a-legacy-image-centos-7">Desplegar una imagen antigua (CentOS 7)</h3>
 <p>CentOS 7 (y otras imágenes <code>.qcow2</code> igual de antiguas) no incluye ni Ignition/Combustion ni
 cloud-init, así que <code>config_method</code> debe ser <code>virt_customize</code> (consulte

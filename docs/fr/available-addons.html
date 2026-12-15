@@ -336,6 +336,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-security"></a></p>
@@ -392,6 +393,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-smlm"></a></p>
@@ -432,6 +434,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-storage"></a></p>
@@ -464,6 +467,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-collaboration"></a></p>
@@ -488,6 +492,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-cicd"></a></p>
@@ -516,7 +521,7 @@ footer.site {
 </tr>
 <tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
-<td>SUSE Application Collection</td>
+<td>SUSE Application Collection : connecte Helm et, par défaut, exige aussi Rancher sur le même kcluster et enregistre la Collection comme un véritable ClusterRepo Rancher (interface Apps &amp; Marketplace), avec de nouvelles tentatives automatiques si Rancher n'a pas encore démarré (<code>appcollection_standalone: true</code> ignore les deux, Helm CLI uniquement, sans dépendance à Rancher). Le <code>rancher_install_appcollection</code> propre au module <code>rancher</code> peut aussi le déclencher sans aucune entrée distincte pour le module <code>appcollection</code>.</td>
 </tr>
 <tr>
 <td><a href="https://www.stackstate.com/"><code>stackpack</code></a></td>
@@ -540,6 +545,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-ai"></a></p>
@@ -752,6 +758,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-virt"></a></p>
@@ -801,6 +808,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-demos"></a></p>
@@ -895,13 +903,13 @@ footer.site {
 
 <p>Pour ajouter un module : créez un exécutable <code>scripts/install_&lt;name&gt;</code> dans n'importe quel langage, avec ou sans extension de fichier (<code>install_&lt;name&gt;.py</code>, <code>install_&lt;name&gt;.sh</code>, un binaire compilé), ajoutez si besoin des modèles sous <code>templates/addons/&lt;name&gt;/</code> et référencez <code>"&lt;name&gt;"</code> dans la liste <code>addons</code> de votre JSON. <code>install_automation_node_scripts.sh</code> l'installe sous <code>/usr/local/bin/install_&lt;name&gt;</code>, et <code>setup_lab.py</code> et l'interface web ne l'utilisent qu'au travers de son interface en ligne de commande :</p>
 <ul>
-<li><code>install_&lt;name&gt; --schema json</code> affiche son schéma en JSON, avec un objet <code>capabilities</code> (<code>targets</code>, <code>layers</code>, <code>requires_kubernetes</code>, <code>aux_services</code>) ; <code>--schema yaml</code> affiche la même chose en YAML</li>
+<li><code>install_&lt;name&gt; --schema json</code> affiche son schéma en JSON, avec un objet <code>capabilities</code> (<code>targets</code>, <code>layers</code>, <code>requires_kubernetes</code>, <code>aux_services</code>, <code>versions</code>) ; <code>--schema yaml</code> affiche la même chose en YAML</li>
 <li><code>install_&lt;name&gt; --capabilities</code> affiche ces mêmes capacités en JSON</li>
-<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> se termine avec un code non nul, en affichant des lignes <code>[ERROR]</code>, quand sa configuration est invalide</li>
+<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> se termine avec un code non nul et affiche des lignes <code>[ERROR]</code> lorsque sa configuration est invalide ; les lignes <code>[WARNING]</code> (matrice des versions) ne modifient pas le code de sortie</li>
 <li><code>install_&lt;name&gt; --version</code> et <code>--help</code></li>
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> l'installe sur la VM indiquée dans <code>$_vm_name</code> (et sur le cluster de <code>$clu_name</code> pour un module de cluster)</li>
 </ul>
-<p>Un module Python obtient tout cela grâce à <code>addon_common.handle_common_args()</code> et à un dictionnaire <code>PLUGIN</code> au niveau du module ; inspirez-vous d'un module existant (chargez la section JSON correspondante avec <code>load_definition()</code> et faites le travail via SSH).</p>
+<p>Un module Python reçoit tout cela de <code>addon_common.handle_common_args()</code> et d'un dict <code>PLUGIN</code> au niveau du module. Le <a href="addons.html">Guide des modules</a> décrit le contrat complet, le schéma, la façon dont un module lit sa configuration et comment le tester avec <code>check_addon.py</code> ; <code>examples/addons/</code> contient un exemple en Python et un en bash.</p>
 <h3 id="add-on-version-matrix">Matrice des versions des modules</h3>
 <p>Un module peut déclarer les versions qu'il sait installer, sous <code>versions</code> dans ses capacités (dans un module Python, une clé <code>"versions"</code> dans <code>PLUGIN</code>). C'est facultatif, tout comme chaque partie d'une entrée sauf <code>version</code> ; ce qui n'est pas déclaré n'est pas vérifié. La clé est un champ de version de la section JSON du module ; ses entrées vont de la plus récente à la plus ancienne :</p>
 <pre><code class="language-python">"versions": {

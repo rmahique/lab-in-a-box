@@ -2,8 +2,8 @@
 # What docs/build_docs.py builds: one page per topic and language, each with its own title, description, language
 # and address, naming its translations; the same row of tabs on every page; no link or anchor that leads nowhere;
 # the single-page addresses forwarded; sitemap.xml listing every page and robots.txt naming the sitemap; and the
-# pages in docs/ being what the builder writes from docs/src/ today; and the translations in docs/src/ holding what
-# the English sources hold (docs_translations.py). Builds a copy of docs/ and media/, never the
+# pages in docs/ being what the builder writes from docs/src/ today; and every translation being up to date with the
+# English document (docs/translate.py status). Builds a copy of docs/ and media/, never the
 # repository's own.
 # Independent container — see tests/run_tests.sh.
 # Tests-paths: docs/ media/
@@ -21,7 +21,13 @@ if [[ -n "$_stale" ]]; then
     exit 1
 fi
 
-PYTHONPATH=tests/checks PYTHONDONTWRITEBYTECODE=1 python3.11 - "$_site/docs" <<'PY'
+if ! _behind=$(python3.11 "$_site/docs/translate.py" status --check); then
+    echo "FAIL: translations behind the English documents; see python3 docs/translate.py --help:"
+    echo "$_behind"
+    exit 1
+fi
+
+python3.11 - "$_site/docs" <<'PY'
 import json
 import re
 import sys
@@ -30,7 +36,6 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 import build_docs
-import docs_translations
 
 docs = Path(sys.argv[1])
 failed = []
@@ -100,23 +105,10 @@ for path, page in texts.items():
             broken.append("{} -> {}".format(path, ref))
 check("no link or anchor leads nowhere ({}: {})".format(len(broken), ", ".join(broken[:5]) or "none"), not broken)
 
-source = {language.code: (docs / "src" / build_docs.source_name(language)).read_text(encoding="utf-8")
-          for language in build_docs.LANGUAGES}
-sections = build_docs.split_sections(source["en"])[1]
+sections = build_docs.split_sections((docs / "src" / "index.html").read_text(encoding="utf-8"))[1]
 published = {name for topic in build_docs.TOPICS for name in topic.sections} | set(build_docs.UNPUBLISHED_SECTIONS)
 check("every section of the source belongs to a topic or is named as unpublished ({})".format(
     ", ".join(sorted(set(sections) - published)) or "none"), set(sections) <= published)
-
-heading_ids = {code: attr(text, r'<h[23] id="([^"]+)"') for code, text in source.items()}
-for code, found in heading_ids.items():
-    check("the {} document has the sections of the English one ({})".format(
-        code, ", ".join(sorted(set(heading_ids["en"]) ^ set(found))) or "all"), found == heading_ids["en"])
-for guide in build_docs.GUIDES:
-    original = (docs / "src" / build_docs.source_name(build_docs.DEFAULT_LANGUAGE, guide.slug)).read_text(encoding="utf-8")
-    for language in build_docs.LANGUAGES[1:]:
-        name = build_docs.source_name(language, guide.slug)
-        for difference in docs_translations.differences(original, (docs / "src" / name).read_text(encoding="utf-8")):
-            check("{} follows the English guide: {}".format(name, difference), False)
 
 check("the one-column layout comes after the general one, which would override it",
       0 < build_docs.STYLE.index("\n.layout {") < build_docs.STYLE.index("\n.layout--plain {"))

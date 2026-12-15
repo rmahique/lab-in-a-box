@@ -336,6 +336,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-security"></a></p>
@@ -392,6 +393,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-smlm"></a></p>
@@ -432,6 +434,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-storage"></a></p>
@@ -464,6 +467,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-collaboration"></a></p>
@@ -488,6 +492,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-cicd"></a></p>
@@ -516,7 +521,7 @@ footer.site {
 </tr>
 <tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
-<td>SUSE Application Collection</td>
+<td>SUSE Application Collection: meldet Helm an und verlangt standardmäßig zusätzlich Rancher im selben kcluster, wobei die Collection als echtes Rancher-ClusterRepo registriert wird (Oberfläche Apps &amp; Marketplace); bei noch nicht gestartetem Rancher wird automatisch wiederholt (<code>appcollection_standalone: true</code> überspringt beides, nur Helm-CLI, keine Rancher-Abhängigkeit). Auch das <code>rancher_install_appcollection</code> des Add-ons <code>rancher</code> kann dies auslösen, ganz ohne separaten Eintrag für das Add-on <code>appcollection</code>.</td>
 </tr>
 <tr>
 <td><a href="https://www.stackstate.com/"><code>stackpack</code></a></td>
@@ -540,6 +545,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-ai"></a></p>
@@ -752,6 +758,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-virt"></a></p>
@@ -801,6 +808,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-demos"></a></p>
@@ -895,13 +903,13 @@ footer.site {
 
 <p>Um ein neues Add-on hinzuzufügen, erstellen Sie eine ausführbare Datei <code>scripts/install_&lt;name&gt;</code> in einer beliebigen Sprache, mit oder ohne Dateiendung (<code>install_&lt;name&gt;.py</code>, <code>install_&lt;name&gt;.sh</code>, ein kompiliertes Programm). Legen Sie bei Bedarf Vorlagen unter <code>templates/addons/&lt;name&gt;/</code> ab und referenzieren Sie <code>"&lt;name&gt;"</code> im Array <code>addons</code> Ihrer JSON-Datei. <code>install_automation_node_scripts.sh</code> installiert es als <code>/usr/local/bin/install_&lt;name&gt;</code>; <code>setup_lab.py</code> und die Web-UI nutzen es ausschließlich über seine Befehlszeilenschnittstelle:</p>
 <ul>
-<li><code>install_&lt;name&gt; --schema json</code> gibt das Schema als JSON aus, einschließlich eines Objekts <code>capabilities</code> (<code>targets</code>, <code>layers</code>, <code>requires_kubernetes</code>, <code>aux_services</code>); <code>--schema yaml</code> gibt dasselbe als YAML aus</li>
+<li><code>install_&lt;name&gt; --schema json</code> gibt sein Schema als JSON aus, einschließlich eines Objekts <code>capabilities</code> (<code>targets</code>, <code>layers</code>, <code>requires_kubernetes</code>, <code>aux_services</code>, <code>versions</code>); <code>--schema yaml</code> gibt dasselbe als YAML aus</li>
 <li><code>install_&lt;name&gt; --capabilities</code> gibt dieselben Fähigkeiten als JSON aus</li>
-<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> endet mit einem Fehlercode und <code>[ERROR]</code>-Zeilen, wenn seine Konfiguration ungültig ist</li>
+<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> beendet sich mit einem Wert ungleich null und gibt <code>[ERROR]</code>-Zeilen aus, wenn seine Konfiguration ungültig ist; <code>[WARNING]</code>-Zeilen (Versionsmatrix) ändern den Exit-Code nicht</li>
 <li><code>install_&lt;name&gt; --version</code> und <code>--help</code></li>
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> installiert es auf der VM aus <code>$_vm_name</code> (bei einem Cluster-Add-on im Cluster aus <code>$clu_name</code>)</li>
 </ul>
-<p>Ein Python-Add-on erhält all das über <code>addon_common.handle_common_args()</code> und ein <code>PLUGIN</code>-Dictionary auf Modulebene; orientieren Sie sich an einem bestehenden Add-on (laden Sie den passenden JSON-Abschnitt über <code>load_definition()</code> und erledigen Sie die Arbeit per SSH).</p>
+<p>Ein Python-Add-on erhält all dies von <code>addon_common.handle_common_args()</code> und einem Dict <code>PLUGIN</code> auf Modulebene. Der <a href="addons.html">Add-on-Leitfaden</a> beschreibt den gesamten Vertrag, das Schema, wie ein Add-on seine Konfiguration liest und wie es mit <code>check_addon.py</code> getestet wird; <code>examples/addons/</code> enthält ein Python- und ein Bash-Beispiel.</p>
 <h3 id="add-on-version-matrix">Versionsmatrix der Add-ons</h3>
 <p>Ein Add-on kann die Versionen angeben, die es installieren kann, als <code>versions</code> in seinen Fähigkeiten (in einem Python-Add-on ein Schlüssel <code>"versions"</code> in <code>PLUGIN</code>). Die Angabe ist optional, ebenso jeder Teil eines Eintrags außer <code>version</code>; was nicht angegeben ist, wird nicht geprüft. Der Schlüssel ist ein Versionsfeld des JSON-Abschnitts des Add-ons; seine Einträge beginnen mit dem neuesten:</p>
 <pre><code class="language-python">"versions": {
