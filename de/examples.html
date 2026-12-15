@@ -366,7 +366,6 @@ setup_lab.py --keep rancher-cluster.json
 <li><strong>Zugang</strong>: die Knoten akzeptieren den SSH-Schlüssel des Automatisierungsknotens für den Benutzer <code>rancher</code> (Harvester sperrt root-SSH) und den <code>ROOT_PWD_HASH</code> des Labors als Passwort. Auf AWS erhält die Security-Group 80, 443, 6443 und 9345 sowie den gesamten Verkehr zwischen ihren eigenen Instanzen. Steht der Cluster, gibt <code>setup_lab.py</code> die UI-Adresse aus (<code>https://&lt;Erstellungsknoten&gt;/</code>) und legt die kubeconfig in <code>/etc/lab_creation/harvester-&lt;Cluster&gt;.kubeconfig</code> ab.</li>
 <li><strong>Grenzen auf AWS</strong>: die VIP bleibt am Erstellungsknoten (AWS verschiebt keine sekundäre IP, es gibt also kein Failover); EC2 verwirft Frames mit fremden MAC-Adressen, Harvester-VMs können daher keine gebrückten VLAN-Netze nutzen; Add-ons werden auf einem Harvester-Cluster noch nicht installiert; jeder Knoten kostet etwa so viel wie sein Instanztyp pro Stunde plus 250 GiB EBS.</li>
 </ul>
-
 <h3 id="reusable-machine-images">Wiederverwendbare Maschinen-Images</h3>
 <p>Ein Produkt, dessen Installation Stunden dauert, lohnt es sich einmal zu installieren. SUSE Multi-Linux Manager ist der klare Fall, mit über einem Tag. Geben Sie einem Knoten <code>keep_image</code>, und das Labor baut ihn aus dem Image dieses Produkts, wann immer eines vorhanden ist, und behält eines, wenn keines da ist.</p>
 <pre><code class="language-json">"nodes": {
@@ -387,7 +386,6 @@ setup_lab.py --keep rancher-cluster.json
 </tbody>
 </table>
 <p><code>lab_image.py</code> macht dasselbe von Hand gegen das Backend eines bestimmten Labors: <code>find</code> gibt das Image eines Produkts aus, wenn es eines gibt, <code>capture</code> macht ein Image eines Knotens, so wie er jetzt ist, und <code>import</code> registriert eine Platte, die der Anbieter aus einem Objektspeicher oder von einer URL liest. Das Aufnehmen hält die VM an oder startet sie neu, wo der Anbieter es verlangt, auf GCP durch Anhalten und erneutes Starten, denn ein Image einer gerade benutzten Platte kann sich beim ersten Start erst reparieren müssen.</p>
-
 <h3 id="deploying-a-legacy-image-centos-7">Bereitstellung eines Legacy-Images (CentOS 7)</h3>
 <p>CentOS 7 (und andere vorgefertigte <code>.qcow2</code>-Images dieses Alters) enthalten weder Ignition/Combustion noch cloud-init. Deshalb muss <code>config_method</code> auf <code>virt_customize</code> stehen (siehe <a href="how-it-works.html#vm-provisioning">VM-Bereitstellung</a>). Dabei wird das qcow2-Dateisystem direkt bearbeitet, statt sich auf einen Agenten im Gast zu verlassen. Bei einem so alten Image sind zwei weitere Überschreibungen wichtig:</p>
 <ul>

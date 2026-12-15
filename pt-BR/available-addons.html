@@ -336,6 +336,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-security"></a></p>
@@ -392,6 +393,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-smlm"></a></p>
@@ -432,6 +434,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-storage"></a></p>
@@ -464,6 +467,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-collaboration"></a></p>
@@ -488,6 +492,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-cicd"></a></p>
@@ -516,7 +521,7 @@ footer.site {
 </tr>
 <tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
-<td>SUSE Application Collection</td>
+<td>SUSE Application Collection: faz login do Helm e, por padrão, também exige o Rancher no mesmo kcluster e registra a Collection como um ClusterRepo real do Rancher (interface Apps &amp; Marketplace), tentando novamente de forma automática se o Rancher ainda não tiver iniciado (<code>appcollection_standalone: true</code> ignora ambos, somente a CLI do Helm, sem dependência do Rancher). O <code>rancher_install_appcollection</code> próprio do complemento <code>rancher</code> também pode acionar isso sem nenhuma entrada separada do complemento <code>appcollection</code>.</td>
 </tr>
 <tr>
 <td><a href="https://www.stackstate.com/"><code>stackpack</code></a></td>
@@ -540,6 +545,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-ai"></a></p>
@@ -752,6 +758,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-virt"></a></p>
@@ -801,6 +808,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-demos"></a></p>
@@ -895,13 +903,13 @@ footer.site {
 
 <p>Para adicionar um complemento: crie um executável <code>scripts/install_&lt;name&gt;</code> em qualquer linguagem, com ou sem extensão de arquivo (<code>install_&lt;name&gt;.py</code>, <code>install_&lt;name&gt;.sh</code>, um binário compilado), adicione modelos em <code>templates/addons/&lt;name&gt;/</code> se necessário e faça referência a <code>"&lt;name&gt;"</code> na lista <code>addons</code> do seu JSON. O <code>install_automation_node_scripts.sh</code> o instala como <code>/usr/local/bin/install_&lt;name&gt;</code>, e o <code>setup_lab.py</code> e a interface web o usam apenas pela sua interface de linha de comando:</p>
 <ul>
-<li><code>install_&lt;name&gt; --schema json</code> mostra seu esquema em JSON, incluindo um objeto <code>capabilities</code> (<code>targets</code>, <code>layers</code>, <code>requires_kubernetes</code>, <code>aux_services</code>); <code>--schema yaml</code> mostra o mesmo em YAML</li>
+<li><code>install_&lt;name&gt; --schema json</code> imprime seu esquema como JSON, incluindo um objeto <code>capabilities</code> (<code>targets</code>, <code>layers</code>, <code>requires_kubernetes</code>, <code>aux_services</code>, <code>versions</code>); <code>--schema yaml</code> imprime o mesmo como YAML</li>
 <li><code>install_&lt;name&gt; --capabilities</code> mostra as mesmas capacidades em JSON</li>
-<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> termina com código diferente de zero, mostrando linhas <code>[ERROR]</code>, quando sua configuração é inválida</li>
+<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> termina com código diferente de zero e imprime linhas <code>[ERROR]</code> quando sua configuração é inválida; as linhas <code>[WARNING]</code> (matriz de versões) não alteram o código de saída</li>
 <li><code>install_&lt;name&gt; --version</code> e <code>--help</code></li>
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> o instala na VM indicada em <code>$_vm_name</code> (e no cluster de <code>$clu_name</code> para um complemento de cluster)</li>
 </ul>
-<p>Um complemento em Python obtém tudo isso de <code>addon_common.handle_common_args()</code> e de um dicionário <code>PLUGIN</code> no nível do módulo; siga o modelo de um existente (carregue a seção JSON correspondente com <code>load_definition()</code> e faça o trabalho via SSH).</p>
+<p>Um complemento Python recebe tudo isso de <code>addon_common.handle_common_args()</code> e de um dict <code>PLUGIN</code> no nível do módulo. O <a href="addons.html">Guia de complementos</a> descreve o contrato completo, o esquema, como um complemento lê sua configuração e como testá-lo com <code>check_addon.py</code>; <code>examples/addons/</code> traz um exemplo em Python e outro em bash.</p>
 <h3 id="add-on-version-matrix">Matriz de versões dos complementos</h3>
 <p>Um complemento pode declarar as versões que sabe instalar, como <code>versions</code> em suas capacidades (em um complemento em Python, uma chave <code>"versions"</code> em <code>PLUGIN</code>). É opcional, assim como cada parte de uma entrada, exceto <code>version</code>; o que não é declarado não é verificado. A chave é um campo de versão da seção JSON do complemento; suas entradas vão da mais recente para a mais antiga:</p>
 <pre><code class="language-python">"versions": {

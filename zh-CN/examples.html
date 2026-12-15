@@ -366,7 +366,6 @@ setup_lab.py --keep rancher-cluster.json
 <li><strong>访问</strong>：节点为 <code>rancher</code> 用户接受自动化节点的 SSH 密钥（Harvester 禁止 root 登录 SSH），密码为实验室的 <code>ROOT_PWD_HASH</code>。在 AWS 上，安全组开放 80、443、6443 和 9345，并允许其自身实例之间的全部流量。集群就绪后，<code>setup_lab.py</code> 会打印界面地址（<code>https://&lt;创建节点&gt;/</code>），并把 kubeconfig 保存在 <code>/etc/lab_creation/harvester-&lt;集群&gt;.kubeconfig</code>。</li>
 <li><strong>AWS 上的限制</strong>：VIP 固定在创建节点上（AWS 不会迁移辅助 IP，因此不会故障转移）；EC2 丢弃来自其他 MAC 地址的帧，所以 Harvester 虚拟机不能使用桥接的 VLAN 网络；目前还不会在 Harvester 集群上安装插件；每个节点的花费大致是其实例类型的小时价格加上 250 GiB EBS。</li>
 </ul>
-
 <h3 id="reusable-machine-images">可复用的机器镜像</h3>
 <p>安装需要数小时的产品值得只安装一次。SUSE Multi-Linux Manager 就是最明显的例子，超过一天。给节点加上 <code>keep_image</code>，只要该产品的镜像已经存在，实验室就从那个镜像构建节点；不存在时则保存一个。</p>
 <pre><code class="language-json">"nodes": {
@@ -387,7 +386,6 @@ setup_lab.py --keep rancher-cluster.json
 </tbody>
 </table>
 <p><code>lab_image.py</code> 针对某个实验室自己的后端手工完成同样的事：<code>find</code> 打印某个产品的镜像（若有），<code>capture</code> 把节点按当前状态做成镜像，<code>import</code> 注册一块由提供商从对象存储或 URL 读取的磁盘。在提供商要求时，采集会停止或重启虚拟机，在 GCP 上是先停止再启动，因为从正在使用的磁盘取得的镜像可能需要在首次启动时自行修复。</p>
-
 <h3 id="deploying-a-legacy-image-centos-7">部署旧镜像（CentOS 7）</h3>
 <p>CentOS 7（以及同样老旧的预构建 <code>.qcow2</code> 镜像）既没有内置 Ignition/Combustion，也没有
 cloud-init，因此 <code>config_method</code> 必须为 <code>virt_customize</code>（请参阅

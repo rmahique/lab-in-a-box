@@ -291,7 +291,7 @@ footer.site {
 <pre><code class="language-shell"># Fastest way to try it — zero dependencies beyond Python:
 python3.11 webui/run-local.py            # → http://localhost:8677/
 </code></pre>
-<p>للنشر في بيئة الإنتاج (Apache، أو خدمة مستقلة لا تعتمد على systemd/init، مع HTTPS عبر شهادة موقّعة ذاتيًا تُولَّد مرة واحدة)، راجع <strong><a href="webui.html">README.webui.md</a></strong>؛ فهو يغطي أوضاع النشر الثلاثة وواجهة HTTP البرمجية وحل المشكلات.</p>
+<p>للنشر في بيئة الإنتاج (Apache، أو خدمة مستقلة لا تعتمد على systemd أو init، إضافة إلى HTTPS بشهادة موقّعة ذاتيًا تُولَّد بصورة متكافئة)، راجع <strong><a href="webui.html">README.webui.md</a></strong>، فهو يغطي أوضاع النشر الثلاثة وواجهة HTTP البرمجية واستكشاف الأخطاء وإصلاحها. ويمكن لصفحات أخرى فتح منشئ المختبرات مع إضافات أو مختبر كامل معبّأة مسبقًا (<code>?addons=</code>، <code>?lab=</code>) أو تضمينه واستلام المختبر عائدًا (<code>?embed=1&amp;origin=</code>)؛ راجع <a href="webui.html#links-and-embedding">الروابط والتضمين</a>.</p>
 <p align="right"><a href="#top">↑ العودة إلى الأعلى</a></p>
 
 <hr />

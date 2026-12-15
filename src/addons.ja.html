@@ -1,4 +1,4 @@
-<p>アドオンは、ラボに 1 つのソフトウェアをインストールします。インストール先は、<strong>Kubernetes クラスター</strong>（kcluster）、<strong>VM</strong>、または既存のマシンです。アドオンは<strong>任意の言語で書かれた 1 つの実行ファイル</strong>で、<code>setup_lab.py</code>、プリフライトチェック、Web UI は、コマンドラインの規約を通じてのみそれを使います。このガイドはその規約と、アドオンを追加するために必要な作業を説明します。</p>
+<p>アドオンは、ラボに 1 つのソフトウェアをインストールします。インストール先は、<strong>Kubernetes クラスター</strong>（kcluster）、<strong>VM</strong>、または既存のマシンです。アドオンは<strong>任意の言語で書かれた 1 つの実行ファイル</strong>で、<code>setup_lab.py</code>、事前チェック、Web UI は、コマンドラインの規約を通じてのみそれを使います。このガイドはその規約と、アドオンを追加するために必要な作業を説明します。</p>
 <p>完全なサンプルが 2 つ、<a href="https://github.com/SUSE-Technical-Marketing/lab-in-a-box/tree/main/examples/addons/"><code>examples/addons/</code></a> にあります。<code>install_example_chart.py</code>（Python。kcluster 上の Helm チャート）と <code>install_example_motd.sh</code>（bash。VM 上のファイル）です。どちらかをコピーして始めてください。</p>
 <hr />
 <h2 id="contents">目次</h2>
@@ -31,8 +31,8 @@
 </code></pre>
 <p>アドオンは次の場面で呼び出されます。</p>
 <ol>
-<li><strong>検出。</strong>Web UI とプリフライトは <code>install_&lt;name&gt; --schema json</code> を実行して、フィールドと機能を調べます。出力はファイルごとにキャッシュされ（<code>$LAB_ADDON_CACHE</code>、なければ <code>~/.cache/lab_creation/addons.json</code>）、ファイルが変わると更新されます。120 秒以内に応答する必要があります。</li>
-<li><strong>プリフライト。</strong>VM が作成される前に、<code>setup_lab.py</code> は各アドオンの配置先をその機能に照らして確認し、<code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> を実行します。終了コードが 0 以外ならラボは停止し、アドオンの <code>[ERROR]</code> 行が理由として表示されます。</li>
+<li><strong>検出。</strong>Web UI と事前チェックは <code>install_&lt;name&gt; --schema json</code> を実行して、フィールドと機能を調べます。出力はファイルごとにキャッシュされ（<code>$LAB_ADDON_CACHE</code>、なければ <code>~/.cache/lab_creation/addons.json</code>）、ファイルが変わると更新されます。120 秒以内に応答する必要があります。</li>
+<li><strong>事前チェック。</strong>VM が作成される前に、<code>setup_lab.py</code> は各アドオンの配置先をその機能に照らして確認し、<code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> を実行します。終了コードが 0 以外ならラボは停止し、アドオンの <code>[ERROR]</code> 行が理由として表示されます。</li>
 <li><strong>インストール。</strong>VM と Kubernetes クラスターが起動した後、<code>setup_lab.py</code> は <code>install_&lt;name&gt; &lt;lab.json&gt;</code> を実行します。
    <ul>
    <li>kcluster アドオンの場合は、それを列挙している kcluster ごとに 1 回、<code>$clu_name</code> にその kcluster を、<code>$_vm_name</code> にそのノードの 1 つ（<code>mgm_node</code>、なければ最初のノード）を設定して実行します。</li>
@@ -86,15 +86,15 @@
 <li><code>type</code> は <code>string</code>、<code>integer</code>、<code>boolean</code>、<code>password</code>、<code>port</code>、<code>url</code>、<code>namespace</code>、<code>version</code>、<code>array</code>、<code>object</code> のいずれかです。Web UI は <code>integer</code> と <code>port</code> には数値ボックスを、<code>boolean</code> には true/false を表示し、<code>password</code> は伏せ字にします。lab-builder がラボを別のページに渡すとき、<code>password</code> の値は送信されません。</li>
 <li><code>capabilities</code>:
   <ul>
-  <li><code>targets</code>: 配置できる場所です。<code>container</code>（kcluster 上）、<code>vm</code>（このラボが作成する VM）、<code>baremetal</code>（既存のマシン、<code>existing</code> ノード）があります。プリフライトは、それ以外の配置を拒否します。</li>
+  <li><code>targets</code>: 配置できる場所です。<code>container</code>（kcluster 上）、<code>vm</code>（このラボが作成する VM）、<code>baremetal</code>（既存のマシン、<code>existing</code> ノード）があります。事前チェックは、それ以外の配置を拒否します。</li>
   <li><code>layers</code>: インストール方法です。<code>kubernetes</code>、<code>standalone-container</code>（ホスト上の podman）、<code>os-native</code>（パッケージとファイル）があります。Web UI はこれでアドオンをグループ化します。</li>
   <li><code>requires_kubernetes</code>: <code>container</code> アドオンについて、それが<em>必要とする</em> kcluster のタイプです。通常は <code>null</code> で、どの Kubernetes ディストリビューションでもよいことを意味します。リストにした場合は、動作するものだけを指定します。たとえば <code>install_fluid</code> は、CSI プラグインが <code>/var/lib/rancher/&lt;rke2|k3s&gt;</code> のパスを読むため、そうしています。</li>
-  <li><code>requires_cluster</code>: 動作のために kcluster にすでに備わっている必要があるものです。<code>ingress</code>（Ingress コントローラー）、<code>storageclass</code>（デフォルトのストレージクラス）があります。kcluster の <code>clu_ingress</code> と <code>clu_storage</code> は、ディストリビューションが提供しないものを、それを必要とするアドオンより先に供給します。どちらも持たないクラスターに配置されたアドオンは、プリフライトによって、解決するフィールドの名前とともに拒否されます。</li>
+  <li><code>requires_cluster</code>: 動作のために kcluster にすでに備わっている必要があるものです。<code>ingress</code>（Ingress コントローラー）、<code>storageclass</code>（デフォルトのストレージクラス）があります。kcluster の <code>clu_ingress</code> と <code>clu_storage</code> は、ディストリビューションが提供しないものを、それを必要とするアドオンより先に供給します。どちらも持たないクラスターに配置されたアドオンは、事前チェックによって、解決するフィールドの名前とともに拒否されます。</li>
 <li><code>provides_cluster</code>: 同じ値を、それを供給するアドオン向けに指定します。<code>nginx</code> と <code>traefik</code> は <code>ingress</code> を、<code>longhorn</code> と <code>local_path</code> は <code>storageclass</code> を提供します。</li>
 <li><code>aux_services</code>: オートメーション VM 上で必要とするラボのサービスです（例: <code>pxe</code>）。</li>
 <li><code>server_images</code>: それ自体がサーバーであるアドオンについて、そのノードが起動するシステムを、<code>libs/os_channels.py</code> のキーとして、優先順に並べたものです（<code>smlm</code>: SL Micro 6.2、6.1、次に SLES 16 と 15 SP7。<code>uyuni</code>: openSUSE Leap 16、次に 15.6）。ステップビルダーは、最初に見つかったシステムの、報告された最新のイメージをそのノードに割り当て、何も見つからない場合にだけイメージを尋ねます。</li>
   <li><code>versions</code>: 省略可能なバージョンマトリクスです。<a href="index.html#add-on-version-matrix">アドオンのバージョンマトリックス</a>を参照してください。</li>
-  <li><code>status</code>: <code>stable</code>（指定がない場合のデフォルト）または <code>under-construction</code> です。後者は、まだ完全には動作しないことが分かっているアドオン向けです。under-construction のアドオンも実行はされます。<code>--help</code> は <code>STATUS:</code> 行で始まり、すべての実行と <code>setup_lab.py</code> のプリフライトが警告を出力し、Web UI は「under construction」バッジを付けます。</li>
+  <li><code>status</code>: <code>stable</code>（指定がない場合のデフォルト）または <code>under-construction</code> です。後者は、まだ完全には動作しないことが分かっているアドオン向けです。under-construction のアドオンも実行はされます。<code>--help</code> は <code>STATUS:</code> 行で始まり、すべての実行と <code>setup_lab.py</code> の事前チェックが警告を出力し、Web UI は「under construction」バッジを付けます。</li>
   <li><code>status_note</code>: <code>status</code> が <code>under-construction</code> の場合は必須です。まだ動作しない点を書きます。これが警告とバッジのツールチップのテキストになります。</li>
   </ul></li>
 </ul>
@@ -171,7 +171,7 @@ scripts/schema_versions.py record addon:&lt;name&gt; "What changed, in one sente
 <li><strong>冪等であること。</strong>2 回実行しても同じ結果になります。<code>helm upgrade --install</code> を使い、<code>helm install</code> は使いません。<code>kubectl apply</code> を使い、足りないものだけを作成します。</li>
 <li><strong>遅延ではなく条件を待つ。</strong><code>kubectl rollout status</code>、<code>kubectl wait</code>、またはタイムアウト付きのポーリングループを使い、固定の <code>sleep</code> は使いません。</li>
 <li><strong>シークレット</strong>は <code>password</code> フィールドまたは認証情報ストアのエントリーにします。デフォルト値にせず、出力もしません。</li>
-<li><strong>配置</strong>は推測せず宣言します。プリフライトが <code>targets</code> と <code>requires_kubernetes</code> を強制するので、インストールの実行はそれらを前提にできます。</li>
+<li><strong>配置</strong>は推測せず宣言します。事前チェックが <code>targets</code> と <code>requires_kubernetes</code> を強制するので、インストールの実行はそれらを前提にできます。</li>
 <li><strong>公開するホスト名を登録する。</strong>Ingress ホストを設定する、またはラボドメイン配下の URL を出力するアドオンは、その名前を自分で DNS に登録します。<code>addon_common.register_service_dns(definition, clu_name, fqdn)</code> は、それを kcluster のノードに向け、オートメーション VM の BIND と、すべての <code>REMOTE_DNS_SERVERS</code> サーバーに登録します。ノードを破棄すると、そのノードを指すレコードが削除されます。チェック 85 は、Ingress ホストを設定しながら登録しないアドオンを失敗にします。</li>
 <li>シェルコマンドに入るラボの値はすべて<strong>クォート</strong>します（Python では <code>shlex.quote</code>）。</li>
 <li>コメントとヘルプのテキストには、アドオンが何をし、何を必要とするかを書き、その経緯は書きません。</li>

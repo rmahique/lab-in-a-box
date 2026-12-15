@@ -336,6 +336,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-security"></a></p>
@@ -392,6 +393,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-smlm"></a></p>
@@ -432,6 +434,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-storage"></a></p>
@@ -464,6 +467,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-collaboration"></a></p>
@@ -488,6 +492,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-cicd"></a></p>
@@ -516,7 +521,7 @@ footer.site {
 </tr>
 <tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
-<td>SUSE Application Collection</td>
+<td>SUSE Application Collection：登录 Helm，默认还要求同一 kcluster 上有 Rancher，并将该 Collection 注册为真正的 Rancher ClusterRepo（Apps &amp; Marketplace 界面），如果 Rancher 尚未启动则自动重试（<code>appcollection_standalone: true</code> 会跳过这两者，仅使用 Helm CLI，不依赖 Rancher）。<code>rancher</code> 附加组件自身的 <code>rancher_install_appcollection</code> 也可以触发此操作，而无需单独的 <code>appcollection</code> 附加组件条目。</td>
 </tr>
 <tr>
 <td><a href="https://www.stackstate.com/"><code>stackpack</code></a></td>
@@ -540,6 +545,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-ai"></a></p>
@@ -752,6 +758,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-virt"></a></p>
@@ -801,6 +808,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-demos"></a></p>
@@ -895,13 +903,13 @@ footer.site {
 
 <p>添加新的附加组件：用任意语言创建可执行文件 <code>scripts/install_&lt;name&gt;</code>，有无文件扩展名均可（<code>install_&lt;name&gt;.py</code>、<code>install_&lt;name&gt;.sh</code>、编译后的二进制文件），如有需要在 <code>templates/addons/&lt;name&gt;/</code> 下添加模板，并在 JSON 的 <code>addons</code> 数组中引用 <code>"&lt;name&gt;"</code>。<code>install_automation_node_scripts.sh</code> 会将其安装为 <code>/usr/local/bin/install_&lt;name&gt;</code>，<code>setup_lab.py</code> 和 Web 界面只通过它的命令行接口来使用它：</p>
 <ul>
-<li><code>install_&lt;name&gt; --schema json</code> 以 JSON 输出其架构，其中包含一个 <code>capabilities</code> 对象（<code>targets</code>、<code>layers</code>、<code>requires_kubernetes</code>、<code>aux_services</code>）；<code>--schema yaml</code> 以 YAML 输出相同内容</li>
+<li><code>install_&lt;name&gt; --schema json</code> 以 JSON 输出其架构，包括一个 <code>capabilities</code> 对象（<code>targets</code>、<code>layers</code>、<code>requires_kubernetes</code>、<code>aux_services</code>、<code>versions</code>）；<code>--schema yaml</code> 以 YAML 输出相同内容</li>
 <li><code>install_&lt;name&gt; --capabilities</code> 以 JSON 输出相同的能力信息</li>
-<li><code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> 在其配置无效时输出 <code>[ERROR]</code> 行并以非零状态退出</li>
+<li>当配置无效时，<code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> 以非零状态退出并输出 <code>[ERROR]</code> 行；<code>[WARNING]</code> 行（版本矩阵）不会改变退出码</li>
 <li><code>install_&lt;name&gt; --version</code> 和 <code>--help</code></li>
 <li><code>install_&lt;name&gt; &lt;lab.json&gt;</code> 将其安装到 <code>$_vm_name</code> 指定的虚拟机上（集群附加组件则安装到 <code>$clu_name</code> 指定的集群中）</li>
 </ul>
-<p>Python 附加组件通过 <code>addon_common.handle_common_args()</code> 和模块级 <code>PLUGIN</code> 字典获得上述所有功能；请参照现有附加组件的写法（用 <code>load_definition()</code> 加载相应的 JSON 部分，通过 SSH 完成工作）。</p>
+<p>Python 附加组件从 <code>addon_common.handle_common_args()</code> 和模块级 <code>PLUGIN</code> 字典获得所有这些内容。<a href="addons.html">附加组件指南</a>介绍了完整的约定、架构、附加组件如何读取其配置，以及如何使用 <code>check_addon.py</code> 进行测试；<code>examples/addons/</code> 提供了 Python 和 bash 示例。</p>
 <h3 id="add-on-version-matrix">附加组件版本矩阵</h3>
 <p>附加组件可以在其能力信息中以 <code>versions</code> 声明它能安装的版本（在 Python 附加组件中是 <code>PLUGIN</code> 里的 <code>"versions"</code> 键）。该声明是可选的，条目中除 <code>version</code> 外的每个部分也是可选的；未声明的内容不做检查。键是附加组件 JSON 部分中的某个版本字段；其条目按从新到旧排列：</p>
 <pre><code class="language-python">"versions": {

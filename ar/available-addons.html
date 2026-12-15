@@ -336,6 +336,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-security"></a></p>
@@ -392,6 +393,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-smlm"></a></p>
@@ -432,6 +434,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-storage"></a></p>
@@ -464,6 +467,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-collaboration"></a></p>
@@ -488,6 +492,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-cicd"></a></p>
@@ -516,7 +521,7 @@ footer.site {
 </tr>
 <tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
-<td>SUSE Application Collection</td>
+<td>SUSE Application Collection: تسجّل دخول Helm، وتتطلب افتراضيًا أيضًا وجود Rancher على الـ kcluster نفسه، وتسجّل المجموعة بوصفها ClusterRepo حقيقيًا في Rancher (واجهة Apps &amp; Marketplace)، مع إعادة المحاولة تلقائيًا إذا لم يبدأ Rancher بعد (<code>appcollection_standalone: true</code> يتخطى الأمرين معًا، واجهة Helm CLI فقط، دون اعتماد على Rancher). ويمكن أيضًا لـ <code>rancher_install_appcollection</code> الخاص بالإضافة <code>rancher</code> أن يشغّل ذلك دون أي مدخل منفصل للإضافة <code>appcollection</code>.</td>
 </tr>
 <tr>
 <td><a href="https://www.stackstate.com/"><code>stackpack</code></a></td>
@@ -540,6 +545,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-ai"></a></p>
@@ -752,6 +758,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-virt"></a></p>
@@ -801,6 +808,7 @@ footer.site {
 </tr>
 </tbody>
 </table>
+
 </details>
 
 <p><a id="addons-demos"></a></p>
@@ -895,13 +903,13 @@ footer.site {
 
 <p>لإضافة إضافة جديدة: أنشئ ملفًا تنفيذيًا <code>scripts/install_&lt;name&gt;</code> بأي لغة، بامتداد أو دونه (<code>install_&lt;name&gt;.py</code> أو <code>install_&lt;name&gt;.sh</code> أو ملف ثنائي مترجم)، وأضف قوالب ضمن <code>templates/addons/&lt;name&gt;/</code> عند الحاجة، وأشر إلى <code>"&lt;name&gt;"</code> في مصفوفة <code>addons</code> في ملف JSON. يثبّتها <code>install_automation_node_scripts.sh</code> باسم <code>/usr/local/bin/install_&lt;name&gt;</code>، ولا يستخدمها <code>setup_lab.py</code> وواجهة الويب إلا عبر واجهة سطر الأوامر الخاصة بها:</p>
 <ul>
-<li>يطبع <code>install_&lt;name&gt; --schema json</code> مخططها بصيغة JSON، متضمنًا كائن <code>capabilities</code> (<code>targets</code> و<code>layers</code> و<code>requires_kubernetes</code> و<code>aux_services</code>)؛ ويطبع <code>--schema yaml</code> المحتوى نفسه بصيغة YAML</li>
+<li>يطبع <code>install_&lt;name&gt; --schema json</code> مخططه بصيغة JSON، بما في ذلك كائن <code>capabilities</code> (<code>targets</code>، <code>layers</code>، <code>requires_kubernetes</code>، <code>aux_services</code>، <code>versions</code>)؛ ويطبع <code>--schema yaml</code> المحتوى نفسه بصيغة YAML</li>
 <li>يطبع <code>install_&lt;name&gt; --capabilities</code> القدرات نفسها بصيغة JSON</li>
-<li>ينتهي <code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> برمز غير صفري ويطبع أسطر <code>[ERROR]</code> عندما تكون إعداداتها غير صالحة</li>
+<li>ينتهي <code>install_&lt;name&gt; --validate &lt;lab.json&gt;</code> برمز غير صفري ويطبع أسطر <code>[ERROR]</code> عندما تكون إعداداته غير صالحة؛ أما أسطر <code>[WARNING]</code> (مصفوفة الإصدارات) فلا تغيّر رمز الخروج</li>
 <li><code>install_&lt;name&gt; --version</code> و<code>--help</code></li>
 <li>يثبّتها <code>install_&lt;name&gt; &lt;lab.json&gt;</code> على الجهاز الافتراضي المحدد في <code>$_vm_name</code> (وعلى العنقود المحدد في <code>$clu_name</code> لإضافة عنقود)</li>
 </ul>
-<p>تحصل إضافة Python على كل ذلك من <code>addon_common.handle_common_args()</code> ومن قاموس <code>PLUGIN</code> على مستوى الوحدة؛ اتبع نمط إضافة موجودة (حمّل قسم JSON المعني عبر <code>load_definition()</code> ونفّذ العمل عبر SSH).</p>
+<p>تحصل إضافة Python على كل ذلك من <code>addon_common.handle_common_args()</code> ومن قاموس <code>PLUGIN</code> على مستوى الوحدة. ويصف <a href="addons.html">دليل الإضافات</a> العقد كاملًا والمخطط وكيفية قراءة الإضافة لإعداداتها وكيفية اختبارها باستخدام <code>check_addon.py</code>؛ ويتضمن <code>examples/addons/</code> مثالًا بلغة Python وآخر بلغة bash.</p>
 <h3 id="add-on-version-matrix">مصفوفة إصدارات الإضافات</h3>
 <p>يمكن للإضافة أن تعلن الإصدارات التي تستطيع تثبيتها، بصفة <code>versions</code> ضمن قدراتها (في إضافة Python، مفتاح <code>"versions"</code> في <code>PLUGIN</code>). الإعلان اختياري، وكذلك كل جزء من المدخل ما عدا <code>version</code>؛ وما لم يُعلَن لا يُفحص. المفتاح هو حقل إصدار في قسم JSON الخاص بالإضافة، وتُرتَّب مدخلاته من الأحدث إلى الأقدم:</p>
 <pre><code class="language-python">"versions": {
