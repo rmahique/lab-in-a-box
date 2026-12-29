@@ -1588,7 +1588,11 @@ def wait_for_transactional_update_lock(host: str, timeout: int = 600) -> None:
         die("transactional-update on '{}' was still locked after {}s".format(host, timeout))
 
 
-def reboot_host(host: str, timeout: int = 600) -> None:
+# How long a rebooting node has to come back before the next kind of reboot is tried (see node_reboot).
+REBOOT_TIMEOUT_SECONDS = 300
+
+
+def reboot_host(host: str, timeout: int = REBOOT_TIMEOUT_SECONDS) -> None:
     """
     Reboot lab node `host` and wait until it is back, escalating from inside to its platform's soft reboot and hard
     reset (node_reboot.reboot_node(), which finds the node's backend through the registry of running labs). Dies
@@ -1598,7 +1602,7 @@ def reboot_host(host: str, timeout: int = 600) -> None:
     node_reboot.reboot_node(host, timeout=timeout)
 
 
-def reboot_into_pending_snapshot(host: str, timeout: int = 600) -> bool:
+def reboot_into_pending_snapshot(host: str, timeout: int = REBOOT_TIMEOUT_SECONDS) -> bool:
     """
     Reboot `host` with reboot_host() when a transactional-update snapshot is pending. Packages installed with
     transactional-update are only in the running system after that reboot, and a later transaction started from the

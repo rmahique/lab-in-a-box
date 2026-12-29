@@ -33,14 +33,14 @@ from backend_base import REBOOT_GRACE_SECONDS
 import lab_registry
 import primary
 from targets import is_existing_node
-from lab_creation import boot_id, die, log, ssh_run, wait_for_ssh_command, warn
+from lab_creation import REBOOT_TIMEOUT_SECONDS, boot_id, die, log, ssh_run, wait_for_ssh_command, warn
 
 # How often the node and its platform are asked while waiting.
 POLL_SECONDS = 5
 
 
 def reboot_node(vm_name: str, host: str = "", definition: dict = None, config: dict = None,
-                timeout: int = 600) -> None:
+                timeout: int = REBOOT_TIMEOUT_SECONDS) -> None:
     """
     Reboot node `vm_name`, reached over SSH at `host` (its name when empty), and return once it is back. Dies when
     no step brings it back. `definition` and `config` name its lab and this node's settings; when not given they
