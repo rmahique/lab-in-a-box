@@ -117,6 +117,10 @@ _mac_lock = threading.Lock()
 # (LibvirtBackend.stop_vm, HarvesterBackend.stop_vm, scripts/vm_power.py's lab-wide ordering).
 POWER_POLL_SECONDS = 3
 
+# How long a node has to show that a reboot request is rebooting it before node_reboot tries the next kind of
+# reboot; also the time UpCloud's soft restart gives the guest to shut down.
+REBOOT_GRACE_SECONDS = 60
+
 # How long wait_for_power_state() gives a VM to reach the state asked for before returning its last one.
 POWER_WAIT_SECONDS = 300
 
@@ -508,8 +512,38 @@ class VMBackend(object):
     def vm_is_reusable(self, vm_name, mymac, myip):
         raise NotImplementedError
 
-    def reboot_vm(self, vm_name):
-        raise NotImplementedError
+    # The provider's own words (as vm_state() returns them) for a VM that is shutting down, starting or restarting:
+    # node_reboot waits for a VM in one of them instead of escalating to the next kind of reboot.
+    REBOOTING_STATES = frozenset()
+
+    def soft_reboot_vm(self, vm_name):
+        """
+        Ask the VM, through its platform, to restart cleanly (ACPI or the provider's graceful reboot). True when the
+        request was made, False when the platform has no such call or the call failed; does not wait.
+        """
+        return False
+
+    def hard_reset_vm(self, vm_name):
+        """
+        Power-cycle the VM through its platform without asking the guest. True when the request was made, False
+        when the platform has no such call or the call failed; does not wait.
+        """
+        return False
+
+    def _platform_call(self, vm_name, what, found, call):
+        """
+        Run `call`, the platform's `what` on `vm_name`, when `found` (the provider's record of the VM) is not empty.
+        True when it ran; False with a warning when the VM was not found or the call raised RuntimeError.
+        """
+        if not found:
+            _lc.warn("{} not found on {}: cannot {} it".format(vm_name, self.NAME, what))
+            return False
+        try:
+            call()
+        except RuntimeError as e:
+            _lc.warn("{} of '{}' failed: {}".format(what, vm_name, e))
+            return False
+        return True
 
     def vm_state(self, vm_name):
         """

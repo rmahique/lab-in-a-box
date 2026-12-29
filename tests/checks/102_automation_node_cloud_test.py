@@ -199,9 +199,10 @@ check("and the switch actually guards the cloud-DNS-VM block",
 # check_ssh_conn spent 100 retries on a name the local BIND had no zone for.
 check("provision_vm polls the address the provider assigned when there is one",
       'ssh_target = env.get("myip") or vm_name' in setup_vm_src)
-check("and nothing is waited for by name any more",
+check("and nothing is waited for by name any more: the first wait and the reboot both use that address",
       "check_ssh_conn(vm_name)" not in setup_vm_src
-      and setup_vm_src.count("check_ssh_conn(ssh_target)") == 2)
+      and setup_vm_src.count("check_ssh_conn(ssh_target)") == 1
+      and "node_reboot.reboot_node(vm_name, ssh_target, definition, config)" in setup_vm_src)
 
 # ── an instance that already exists is configured, not created again ──────
 class _FakeBackend:

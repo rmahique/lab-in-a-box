@@ -332,11 +332,13 @@ class GCPBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
-        try:
-            self._gcloud("compute", "instances", "reset", vm_name, "--zone", self.zone)
-        except RuntimeError as e:
-            die(str(e))
+    # Compute Engine documents a hard reset only, so soft_reboot_vm() is the base class's "no such call".
+    REBOOTING_STATES = frozenset(("PROVISIONING", "STAGING", "PENDING_STOP", "STOPPING", "REPAIRING"))
+
+    def hard_reset_vm(self, vm_name):
+        """`gcloud compute instances reset`: a hard reset without a clean shutdown of the guest."""
+        return self._platform_call(vm_name, "reset", True, lambda: self._gcloud(
+            "compute", "instances", "reset", vm_name, "--zone", self.zone))
 
     def get_private_ip(self, vm_name):
         """

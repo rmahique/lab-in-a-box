@@ -113,8 +113,7 @@ def run_setup_smlm_podman(cfg, transactional, already_initialized=False):
         return FakeResult(returncode=0)
 
     ism.ssh_run = fake_ssh_run
-    ism.reboot_vm = lambda virt_srv, hostname: calls.append("REBOOT:{}".format(hostname))
-    ism.check_ssh_conn = lambda hostname: calls.append("CHECK_SSH:{}".format(hostname))
+    ism.reboot_host = _lc.reboot_host = lambda hostname, timeout=600: calls.append("REBOOT:{}".format(hostname))
     ism.time.sleep = lambda s: None
 
     guard_calls = []
@@ -139,7 +138,7 @@ def run_setup_smlm_podman(cfg, transactional, already_initialized=False):
                  "ensure_system_profiles", "ensure_org_system_transfers"):
         setattr(ism.sc, name, (lambda n: lambda *a, **k: sc_calls.append((n, a, k)))(name))
 
-    ism.setup_smlm_podman("sol.mydemo.lab", "hypervisor1", cfg)
+    ism.setup_smlm_podman("sol.mydemo.lab", cfg)
     return calls, guard_calls, active_calls, sc_calls, inputs
 
 
@@ -172,8 +171,8 @@ check("setup_smlm_podman: logs into registry.suse.com when scc_user/password are
       any("podman login -u sccuser --password-stdin registry.suse.com" in c for c in calls))
 check("setup_smlm_podman: transactional host uses transactional-update pkg install",
       any(c.startswith("transactional-update --quiet pkg install") and "mgradm" in c for c in calls))
-check("setup_smlm_podman: transactional host reboots to apply the new snapshot",
-      any(c == "REBOOT:sol.mydemo.lab" for c in calls))
+check("setup_smlm_podman: transactional host reboots into the new snapshot from inside, then after mgradm install",
+      calls.count("REBOOT:sol.mydemo.lab") == 2)
 check("setup_smlm_podman: the mgradm install runs through mgradm_common's pg_hba-guard helper",
       len(guard_calls) == 1 and guard_calls[0][0] == "sol.mydemo.lab")
 check("setup_smlm_podman: install command uses the flag-only mgradm form (no FQDN positional)",
@@ -188,11 +187,9 @@ calls_resume, guard_calls_resume, active_calls_resume, _, _ = run_setup_smlm_pod
     cfg, transactional=True, already_initialized=True)
 check("setup_smlm_podman: an already-initialized server (uyuni-server container exists) "
       "never re-attempts mgradm install", guard_calls_resume == [])
-check("setup_smlm_podman: an already-initialized server skips the post-mgradm-install reboot "
-      "too (the plain ssh 'reboot' call right after run_install_with_pg_hba_guard — distinct "
-      "from the earlier transactional-update package-install reboot via reboot_vm(), which "
-      "still runs regardless since installing the mgradm tooling itself is untouched by this fix)",
-      "reboot" not in calls_resume)
+check("setup_smlm_podman: an already-initialized server skips the post-mgradm-install reboot, and keeps only "
+      "the one into the tooling's transactional-update snapshot",
+      calls_resume.count("REBOOT:sol.mydemo.lab") == 1)
 check("setup_smlm_podman: an already-initialized server still runs the health-check/recovery step",
       active_calls_resume == ["sol.mydemo.lab"])
 check("setup_smlm_podman: an already-initialized server still registers SCC/containers modules "
@@ -217,8 +214,8 @@ calls2, _, _, _, _ = run_setup_smlm_podman(cfg, transactional=False)
 check("setup_smlm_podman: non-transactional (plain SLES) host uses zypper install, not transactional-update",
       any(c.startswith("zypper --non-interactive install") and "mgradm" in c for c in calls2)
       and not any(c.startswith("transactional-update") for c in calls2))
-check("setup_smlm_podman: non-transactional host never reboots for the package install itself",
-      calls2.count("REBOOT:sol.mydemo.lab") == 0)
+check("setup_smlm_podman: non-transactional host reboots only after mgradm install, not for the package install",
+      calls2.count("REBOOT:sol.mydemo.lab") == 1)
 check("setup_smlm_podman: non-transactional host explicitly installs podman itself",
       any(c == "zypper --non-interactive install -y podman" for c in calls2))
 check("setup_smlm_podman: non-transactional host enables the podman socket",
@@ -286,12 +283,11 @@ def _run_setup_smlm_podman_channels_never_sync(cfg):
         return FakeResult(returncode=0)
 
     ism.ssh_run = fake_ssh_run
-    ism.reboot_vm = lambda virt_srv, hostname: None
-    ism.check_ssh_conn = lambda hostname: None
+    ism.reboot_host = _lc.reboot_host = lambda hostname, timeout=600: None
     ism.time.sleep = lambda s: None
     mgradm_common.run_install_with_pg_hba_guard = lambda hostname, cmd: None
     mgradm_common.ensure_server_container_active = lambda hostname: None
-    ism.setup_smlm_podman("sol.mydemo.lab", "hypervisor1", cfg)
+    ism.setup_smlm_podman("sol.mydemo.lab", cfg)
 
 
 died_timeout = False
@@ -541,11 +537,9 @@ check("setup_smlm_podman: calls ensure_mcp_server when smlm_mcp_server is set",
 
 ism.ac.handle_common_args = lambda *a, **k: None
 ism.primary.load_definition = lambda path: podman_definition
-ism.primary.load_config = lambda: {"VIRT_SRV": "hypervisor1"}
 
 podman_calls = []
-ism.setup_smlm_podman = lambda vm_name, virt_srv, cfg, lab_file=None: podman_calls.append(
-    (vm_name, virt_srv))
+ism.setup_smlm_podman = lambda vm_name, cfg, lab_file=None: podman_calls.append(vm_name)
 
 k8s_setup_touched = []
 ism.setup_helm = lambda *a, **k: k8s_setup_touched.append("setup_helm")
@@ -562,7 +556,7 @@ finally:
     sys.argv = old_argv
 
 check("main(): podman mode dispatches to setup_smlm_podman for the addon's node",
-      podman_calls == [("sol.mydemo.lab", "hypervisor1")])
+      podman_calls == ["sol.mydemo.lab"])
 check("main(): podman mode never touches any Kubernetes/Helm-chart setup function",
       k8s_setup_touched == [])
 
@@ -586,7 +580,7 @@ check("main(): podman mode without a regcode exits 1",
       _main_with({"smlm_deployment": "podman"}) == 1 and podman_calls == [])
 check("main(): a pre-built image (smlm_preinstalled) needs no regcode",
       _main_with({"smlm_deployment": "podman", "smlm_preinstalled": "true"}) is None
-      and podman_calls == [("sol.mydemo.lab", "hypervisor1")])
+      and podman_calls == ["sol.mydemo.lab"])
 
 
 # ── _validate(): Agama profiles and distribution ISOs ───────────────────────

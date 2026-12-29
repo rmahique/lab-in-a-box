@@ -163,7 +163,7 @@ def _wait_ready(hostname, port, seconds=180):
     return False
 
 
-def setup_seafile_podman(hostname, cfg, virt_srv=None):
+def setup_seafile_podman(hostname, cfg):
     """
     Deploys Seafile CE as a standalone podman container directly on
     `hostname` — the official seafileltd/seafile-mc image, plus a
@@ -206,7 +206,7 @@ def setup_seafile_podman(hostname, cfg, virt_srv=None):
         # loopback-only default.
         "mariadb_bind_address": "0.0.0.0",
     }, **db_options)
-    db_result = setup_mariadb_os(hostname, db_cfg, virt_srv)
+    db_result = setup_mariadb_os(hostname, db_cfg)
 
     db_user = cfg.get("seafile_db_user") or "seafile"
     db_password = cfg.get("seafile_db_password") or secrets.token_urlsafe(18)
@@ -324,7 +324,6 @@ def main():
         sys.exit(1)
     lab_file = sys.argv[1]
     definition = primary.load_definition(lab_file)
-    config = primary.load_config()
     cfg = definition.get("seafile", {}) or {}
 
     if (cfg.get("seafile_deployment") or "podman") == "kubernetes":
@@ -335,10 +334,9 @@ def main():
         setup_seafile_kubernetes(vm_name, cfg)
         return
 
-    virt_srv = config.get("VIRT_SRV", "")
     env_vm_name = os.environ.get("_vm_name") or None
     for vm_name, _ssh_cmd in k8s.addon_nodes(definition, "seafile", vm_name=env_vm_name):
-        setup_seafile_podman(vm_name, cfg, virt_srv)
+        setup_seafile_podman(vm_name, cfg)
 
 
 if __name__ == "__main__":

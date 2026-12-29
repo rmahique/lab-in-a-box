@@ -65,6 +65,7 @@ def run(fn, host, *args, **kwargs):
             mock.patch.object(lc, "wait_for_ssh_command", return_value=True), \
             mock.patch.object(lc, "boot_id", return_value="old"), \
             mock.patch.object(lc, "wait_for_reboot", return_value=True), \
+            mock.patch.object(lc, "reboot_host", side_effect=lambda node, timeout=600: host.cmds.append("<reboot_host>")), \
             mock.patch("builtins.print", side_effect=fake_print), redirect_stderr(err):
         try:
             result = fn(*args, **kwargs)
@@ -127,15 +128,15 @@ check("required=False warns and returns empty instead of dying",
 # ── transactional hosts ───────────────────────────────────────────────────────
 h = Host(managers=("transactional-update", "zypper"), pending=True)
 run(lc.install_packages, h, "n1", ["vim"])
-check("a transactional host installs into a snapshot and reboots into it",
+check("a transactional host installs into a snapshot and reboots into it with reboot_host",
       h.installs() == ["transactional-update --quiet pkg install -y vim"]
-      and any("systemctl reboot" in c for c in h.cmds))
+      and any(c == "<reboot_host>" for c in h.cmds))
 h = Host(managers=("transactional-update",), pending=True)
 run(lc.install_packages, h, "n1", ["vim"], reboot=False)
-check("reboot=False leaves the reboot to the caller", not any("systemctl reboot" in c for c in h.cmds))
+check("reboot=False leaves the reboot to the caller", not any(c == "<reboot_host>" for c in h.cmds))
 h = Host(managers=("transactional-update",), pending=False)
 run(lc.install_packages, h, "n1", ["vim"])
-check("no reboot when no snapshot is pending", not any("systemctl reboot" in c for c in h.cmds))
+check("no reboot when no snapshot is pending", not any(c == "<reboot_host>" for c in h.cmds))
 
 # ── podman ────────────────────────────────────────────────────────────────────
 h = Host(managers=("zypper", "podman"))
@@ -161,6 +162,13 @@ h = Host(managers=("zypper",), firewall="")
 _, err = run(lc.open_guest_port, h, "n1", 5900, proto="udp")
 check("a host with neither firewall is not an error", "could not open" not in err)
 check("the protocol is honoured", any("5900/udp" in c for c in h.cmds))
+
+# ── reboot_host: node_reboot's escalation, for a node named by its host alone ──────────────────────────────────
+import node_reboot  # noqa: E402
+with mock.patch.object(node_reboot, "reboot_node") as escalated:
+    lc.reboot_host("n1", timeout=30)
+check("reboot_host hands the node to node_reboot, which finds its lab and platform itself",
+      escalated.call_args == mock.call("n1", timeout=30))
 
 if failures:
     print("{} check(s) failed".format(len(failures)))

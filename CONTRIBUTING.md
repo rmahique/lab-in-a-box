@@ -256,6 +256,12 @@ declared by its class (`CLOUD`, `HYPERVISOR`, `CATALOGUE_NAME`, `OWN_IMAGE_ID` a
 `VMBackend`): nothing outside its module compares its name or tests for its class, which check 179 enforces. Open an issue first (see
 [Before you start](#before-you-start)). One rule is mandatory and enforced by check 171:
 
+A backend reboots its VMs through two methods and one declaration, each taken from the provider's own documentation:
+`soft_reboot_vm()` (the platform asks the guest to restart), `hard_reset_vm()` (a power cycle) and `REBOOTING_STATES`
+(the words its `vm_state()` uses for a VM that is stopping or starting). A provider with no such call keeps the base
+class's, which answers that there is none. `libs/node_reboot.py` uses them after the reboot from inside fails; check
+82 covers each backend's calls against a faked provider.
+
 **Every cloud backend prices its own nodes.** It overrides `VMBackend.hourly_cost()` in the same change that adds
 it, so the lab cost estimate (`estimate_lab_cost.py`, `libs/lab_cost.py`) covers it from its first release.
 

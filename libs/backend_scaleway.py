@@ -268,14 +268,14 @@ class ScalewayBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
+    # The Instance API has one restart action, "reboot" ("stop the instance and restart it"), and no reset, so
+    # hard_reset_vm() is the base class's "no such call".
+    REBOOTING_STATES = frozenset(("starting", "stopping"))
+
+    def soft_reboot_vm(self, vm_name):
         server = self._find_server(vm_name)
-        if not server:
-            die("Scaleway server '{}' not found — cannot reboot".format(vm_name))
-        try:
-            self._api("POST", "/servers/{}/action".format(server["id"]), {"action": "reboot"})
-        except RuntimeError as e:
-            die(str(e))
+        return self._platform_call(vm_name, "reboot", server, lambda: self._api(
+            "POST", "/servers/{}/action".format(server["id"]), {"action": "reboot"}))
 
     def vm_state(self, vm_name):
         server = self._find_server(vm_name)

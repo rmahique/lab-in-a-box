@@ -747,45 +747,21 @@ with mock.patch.object(setup_lab.k8s, "add_kclu_dns") as add_dns:
           sorted((c[0][1], c[0][2], c[0][3]) for c in add_dns.call_args_list) == [("c1", "rke2", "a.lab"), ("c2", "k3s", "b.lab")])
     check("phase_dns: passes the remote DNS servers", all(c[1]["remote_dns_servers"] == ["10.0.0.53"] for c in add_dns.call_args_list))
 
-# ── phase_reboot_and_wait_kept_nodes: only with --keep; reboots owned kcluster VMs, then waits for each ────────────
+# ── phase_reboot_and_wait_kept_nodes: only with --keep; reboots owned kcluster VMs one at a time ───────────────
 reboot_lab = {"nodes": {"k1": {"kcluster": "c1"}, "k2": {"kcluster": "c1", "existing": True}, "plain": {}},
               "kclusters": {"c1": {"clu_type": "rke2"}}}
-rebooted, owners = [], []
-
-
-class _RebootingBackend:
-    def reboot_vm(self, vm_name):
-        rebooted.append(vm_name)
-
-
-def _owner(definition, config, vm_name, for_existing=False):
-    owners.append((vm_name, for_existing))
-    return _RebootingBackend()
-
-
-with mock.patch.object(setup_lab.backends, "get_backend", side_effect=_owner), \
-        mock.patch.object(setup_lab.lc, "locate_kvm_host") as locate, \
-        mock.patch.object(setup_lab.lc, "check_ssh_conn") as wait_ssh, \
+rebooted = []
+with mock.patch.object(setup_lab.node_reboot, "reboot_node",
+                       side_effect=lambda vm_name, definition=None, config=None: rebooted.append(
+                           (vm_name, definition is reboot_lab, config))), \
         mock.patch.object(setup_lab.targets, "is_existing_node", side_effect=lambda cfg: bool(cfg.get("existing"))), \
-        mock.patch.object(setup_lab.harvester, "cluster_of", return_value=None), \
-        mock.patch.object(setup_lab.lc, "boot_id", return_value="boot-before") as read_boot, \
-        mock.patch.object(setup_lab.lc, "wait_for_reboot", return_value=True) as waited:
-    setup_lab.phase_reboot_and_wait_kept_nodes(reboot_lab, {}, keep=False)
-    check("phase_reboot_and_wait_kept_nodes: does nothing without --keep", not rebooted and not wait_ssh.called)
-    setup_lab.phase_reboot_and_wait_kept_nodes(reboot_lab, {}, keep=True)
-    check("phase_reboot_and_wait_kept_nodes: reboots only kcluster VMs this tool owns",
-          rebooted == ["k1"])
-    check("phase_reboot_and_wait_kept_nodes: each is rebooted by the backend that owns it, found as --keep finds it, "
-          "so a cloud node is not handed to virsh",
-          owners == [("k1", True)] and not locate.called)
-    check("phase_reboot_and_wait_kept_nodes: waits for SSH on every kcluster node",
-          sorted(c[0][0] for c in wait_ssh.call_args_list) == ["k1", "k2"])
-    # The node answers its SSH port on the way down, so the wait needs evidence the reboot happened: its boot id,
-    # read before the reboot and compared afterwards, instead of the 5 s guess this used to be.
-    check("phase_reboot_and_wait_kept_nodes: reads each node's boot id before rebooting it",
-          read_boot.called and "k1" in [c[0][0] for c in read_boot.call_args_list])
-    check("phase_reboot_and_wait_kept_nodes: waits for that boot id to change",
-          waited.called and waited.call_args[0] == ("k1", "boot-before"))
+        mock.patch.object(setup_lab.harvester, "cluster_of", return_value=None):
+    setup_lab.phase_reboot_and_wait_kept_nodes(reboot_lab, {"K": "v"}, keep=False)
+    check("phase_reboot_and_wait_kept_nodes: does nothing without --keep", not rebooted)
+    setup_lab.phase_reboot_and_wait_kept_nodes(reboot_lab, {"K": "v"}, keep=True)
+    check("phase_reboot_and_wait_kept_nodes: reboots only kcluster VMs this tool owns, through node_reboot with the "
+          "lab and config, so the reboot can escalate to the node's own platform",
+          rebooted == [("k1", True, {"K": "v"})])
 
 # ── phase_install_k8s_and_addons: Kubernetes per kcluster, then its add-ons; a failed install skips that cluster's ─
 k8s_lab = {"kclusters": {"good": {"clu_type": "rke2"}, "bad": {"clu_type": "k3s"}},

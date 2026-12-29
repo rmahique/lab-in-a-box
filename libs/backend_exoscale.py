@@ -225,13 +225,13 @@ class ExoscaleBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
-        if not self.vm_exists(vm_name):
-            die("Exoscale instance '{}' not found — cannot reboot".format(vm_name))
-        try:
-            self._exo("compute", "instance", "reboot", vm_name, "-f")
-        except RuntimeError as e:
-            die(str(e))
+    # The CLI's `reboot` is the only restart Exoscale offers (its `reset` reinstalls the instance from its template),
+    # so hard_reset_vm() is the base class's "no such call".
+    REBOOTING_STATES = frozenset(("starting", "stopping", "rebooting", "resetting", "migrating"))
+
+    def soft_reboot_vm(self, vm_name):
+        return self._platform_call(vm_name, "reboot", self.vm_exists(vm_name), lambda: self._exo(
+            "compute", "instance", "reboot", vm_name, "-f"))
 
     def vm_state(self, vm_name):
         instance = self._find_instance(vm_name)

@@ -434,7 +434,7 @@
 #       extra TCP ports 4505, 4506 (Salt) and 5432 (report DB) are exposed through a rke2-traefik HelmChartConfig. On K3s
 #       (kclusters clu_type "k3s") the bundled Traefik is used, and the same ports are exposed through its ServiceLB.
 
-__version__ = "ed8a1f1"
+__version__ = "__LABVERSION__"
 
 PLUGIN = {
     "name": "smlm",
@@ -468,8 +468,8 @@ import primary  # noqa: E402
 import k8s  # noqa: E402
 import spacecmd_common as sc  # noqa: E402
 import mgr_server as ms  # noqa: E402
-from lab_creation import (setup_helm, ssh_run, ssh_output, add_service_dns, check_ssh_conn, reboot_vm, die, log,  # noqa: E402
-                          install_packages, ensure_podman)  # noqa: E402
+from lab_creation import (setup_helm, ssh_run, ssh_output, add_service_dns, reboot_host, reboot_into_pending_snapshot,  # noqa: E402
+                          die, log, install_packages, ensure_podman)  # noqa: E402
 from mgr_server import rotate_admin_password, ensure_salt_auto_accept, ensure_bootstrap_scripts  # noqa: E402
 
 
@@ -491,7 +491,7 @@ def _registry_login(hostname, scc_user, scc_password):
               "the image pull (see setup_smlm_podman()'s own docstring)")
 
 
-def _register_byos_image(hostname, virt_srv, regcode):
+def _register_byos_image(hostname, regcode):
     """
     Register the SUSE Multi-Linux Manager BYOS image (bring your own subscription) with the operator's regcode.
 
@@ -508,9 +508,7 @@ def _register_byos_image(hostname, virt_srv, regcode):
     if ssh_run(hostname, cmd.format(shlex.quote(regcode)), check=False).returncode != 0:
         die("could not register '{}' with scc_regcode".format(hostname))
     if transactional:
-        reboot_vm(virt_srv, hostname)
-        time.sleep(5)
-        check_ssh_conn(hostname)
+        reboot_into_pending_snapshot(hostname)
 
 
 def _validate(v):
@@ -556,7 +554,7 @@ def _validate(v):
 
 # ─── Traditional (mgradm/podman) deployment ─────────────────────────────────
 
-def setup_smlm_podman(hostname, virt_srv, cfg, lab_file=None):
+def setup_smlm_podman(hostname, cfg, lab_file=None):
     """
     Install SUSE Multi-Linux Manager with mgradm and podman directly on a dedicated host or VM, without Kubernetes, then
     configure it through libs/mgr_server.py, the steps install_uyuni shares.
@@ -600,7 +598,7 @@ def setup_smlm_podman(hostname, virt_srv, cfg, lab_file=None):
               "scc_regcode is set to install one".format(hostname), file=sys.stderr)
         sys.exit(1)
     elif ms.is_true(cfg.get("smlm_byos")):
-        _register_byos_image(hostname, virt_srv, regcode)
+        _register_byos_image(hostname, regcode)
         _registry_login(hostname, scc_user, scc_password)
     else:
         print("- Registering the host with SCC")
@@ -621,12 +619,8 @@ def setup_smlm_podman(hostname, virt_srv, cfg, lab_file=None):
         pkgs = ["mgradm", "mgradm-bash-completion", "mgrctl", "mgrctl-bash-completion",
                 "uyuni-storage-setup-server"]
         if ssh_run(hostname, "command -v transactional-update", check=False).returncode == 0:
-            # SL Micro ships podman. Package changes land in a new snapshot that takes effect after the reboot, which
-            # goes through the hypervisor.
-            install_packages(hostname, pkgs, reboot=False)
-            reboot_vm(virt_srv, hostname)
-            time.sleep(5)
-            check_ssh_conn(hostname)
+            # SL Micro ships podman. Package changes land in a new snapshot, which install_packages() reboots into.
+            install_packages(hostname, pkgs)
         else:
             # Plain SLES 15 SP7 does not ship podman. The containers module is already registered above.
             ensure_podman(hostname)
@@ -643,9 +637,7 @@ def setup_smlm_podman(hostname, virt_srv, cfg, lab_file=None):
         run_install_with_pg_hba_guard(hostname, ms.mgradm_install_cmd(
             cfg, "smlm", admin, password, cfg.get("smlm_email") or "admin@lab.local", cfg.get("smlm_org") or "lab"))
         time.sleep(60)
-        ssh_run(hostname, "reboot", check=False)
-        time.sleep(5)
-        check_ssh_conn(hostname)
+        reboot_host(hostname)
     ensure_server_container_active(hostname)
     if cfg.get("smlm_image_admin_pass"):
         rotate_admin_password(hostname, admin, password, cfg["smlm_image_admin_pass"], "smlm")
@@ -1178,8 +1170,6 @@ def main():
                   "when smlm_deployment is 'podman' and smlm_preinstalled is not set", file=sys.stderr)
             sys.exit(1)
 
-        config = primary.load_config()
-        virt_srv = config.get("VIRT_SRV", "")
         nodes = list(k8s.addon_nodes(definition, "smlm", vm_name=os.environ.get("_vm_name") or None))
         if flag:
             if not nodes:
@@ -1194,7 +1184,7 @@ def main():
                            "smlm", ms.PODMAN_EXEC, __file__, lab_file)
             return
         for vm_name, _ssh_cmd in nodes:
-            setup_smlm_podman(vm_name, virt_srv, cfg, lab_file=lab_file)
+            setup_smlm_podman(vm_name, cfg, lab_file=lab_file)
         return
 
     if not cfg.get("smlm_fqdn"):

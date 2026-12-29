@@ -165,10 +165,8 @@ def run_pg(os_info, cfg, missing=()):
     with mock.patch.object(db_common, "detect_os", return_value=os_info), \
             mock.patch.object(db_common, "ssh_run", side_effect=fake_ssh), \
             mock.patch.object(db_common, "ssh_output", return_value="/var/lib/pgsql/data"), \
-            mock.patch.object(db_common, "reboot_vm") as reboot, \
-            mock.patch.object(db_common, "check_ssh_conn"), \
-            mock.patch.object(db_common.time, "sleep"):
-        result = db_common.setup_postgresql_os("db1", cfg, virt_srv="qemu+ssh://hv/system")
+            mock.patch.object(_lc, "reboot_into_pending_snapshot") as reboot:
+        result = db_common.setup_postgresql_os("db1", cfg)
     return result, [c for c, _ in cmds], [i for _, i in cmds if i], reboot
 
 
@@ -190,7 +188,7 @@ check("setup_postgresql_os: falls back to the unversioned SUSE packages",
 _, cmds, _, reboot = run_pg({"id": "sle-micro", "like": "suse", "ver_major": "6"}, {})
 check("setup_postgresql_os: SL Micro installs with transactional-update and reboots",
       any(c.startswith("transactional-update --quiet pkg install -y postgresql16-server") for c in cmds)
-      and reboot.call_args[0] == ("qemu+ssh://hv/system", "db1"))
+      and reboot.call_args[0] == ("db1",))
 _, cmds, _, _ = run_pg({"id": "rocky", "like": "rhel centos fedora", "ver_major": "9"}, {"postgresql_port": "5432"})
 check("setup_postgresql_os: RHEL family adds PGDG, disables the module, installs, opens the firewall",
       any("EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm" in c for c in cmds)
@@ -210,15 +208,14 @@ with mock.patch.object(db_common, "die", side_effect=SystemExit("unsupported")) 
         pass
 check("setup_postgresql_os: dies on an unsupported OS", died.called and "unsupported OS 'plan9'" in died.call_args[0][0])
 
-# ── OS-native MariaDB on SL Micro: transactional install, reboot, enable ──────────────────────────────────────────
+# ── OS-native MariaDB on SL Micro: transactional install, reboot into the snapshot from inside, enable ─────────────
 cmds = []
 with mock.patch.object(db_common, "ssh_run", side_effect=lambda h, c, **k: cmds.append(c) or mock.Mock(returncode=0)), \
-        mock.patch.object(db_common, "reboot_vm") as reboot, mock.patch.object(db_common, "check_ssh_conn") as back, \
-        mock.patch.object(db_common.time, "sleep"):
-    db_common.mariadb_install_slemicro("db1", "qemu+ssh://hv/system")
-check("mariadb_install_slemicro: installs with transactional-update, reboots, waits for SSH, enables the service",
+        mock.patch.object(_lc, "reboot_into_pending_snapshot", side_effect=lambda h: cmds.append("REBOOT " + h)):
+    db_common.mariadb_install_slemicro("db1")
+check("mariadb_install_slemicro: installs with transactional-update, reboots into the new snapshot, then enables",
       any(c.startswith("transactional-update --quiet pkg install -y mariadb mariadb-client") for c in cmds)
-      and reboot.called and back.call_args[0] == ("db1",) and cmds[-1] == "systemctl enable --now mariadb.service")
+      and cmds[-2:] == ["REBOOT db1", "systemctl enable --now mariadb.service"])
 
 if failures:
     print("{} check(s) failed".format(len(failures)))

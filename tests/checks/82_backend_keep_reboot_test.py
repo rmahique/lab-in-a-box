@@ -9,6 +9,7 @@ _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "libs"))
 
 import backends  # noqa: E402
+import lab_creation  # noqa: E402
 from backend_patch import patch_backends  # noqa: E402
 import socket  # noqa: E402
 
@@ -102,47 +103,62 @@ with patch_backends("_reachable_for_keep", return_value=True), \
     with mock.patch.object(backends.HarvesterBackend, "_kubectl", return_value=done("Stopped")):
         check("HarvesterBackend.vm_is_reusable: a stopped VM is recreated", hv.vm_is_reusable("vm1", "", "10.0.0.7") is False)
 
-# ── reboot_vm: the provider's reboot call for the VM; a missing VM dies ───────────────────────────────────────────
+# ── soft_reboot_vm / hard_reset_vm: each provider's documented call; "no such call" is False ──────────────────────
+# (backend, lookup method, what it finds, call method, soft call's arguments or None, hard call's arguments or None)
 REBOOTS = [
-    (bare(backends.HetznerBackend), "_find_server", {"id": 7}, "_api", ("POST", "/servers/7/actions/reboot")),
+    (bare(backends.HetznerBackend), "_find_server", {"id": 7}, "_api",
+     ("POST", "/servers/7/actions/reboot"), ("POST", "/servers/7/actions/reset")),
     (bare(backends.AWSBackend), "_find_instance", {"InstanceId": "i-7"}, "_aws",
-     ("ec2", "reboot-instances", "--instance-ids", "i-7")),
-    (bare(backends.AlibabaBackend), "_find_instance", {"InstanceId": "i-7"}, "_aliyun", ("RebootInstance", "--InstanceId", "i-7")),
-    (bare(backends.ScalewayBackend), "_find_server", {"id": "s7"}, "_api", ("POST", "/servers/s7/action", {"action": "reboot"})),
+     ("ec2", "reboot-instances", "--instance-ids", "i-7"), None),
+    (bare(backends.AlibabaBackend), "_find_instance", {"InstanceId": "i-7"}, "_aliyun",
+     ("RebootInstance", "--InstanceId", "i-7", "--ForceStop", "false"),
+     ("RebootInstance", "--InstanceId", "i-7", "--ForceStop", "true")),
+    (bare(backends.ScalewayBackend), "_find_server", {"id": "s7"}, "_api",
+     ("POST", "/servers/s7/action", {"action": "reboot"}), None),
     (bare(backends.UpCloudBackend), "_find_server", {"uuid": "u7"}, "_api",
-     ("POST", "/server/u7/restart", {"restart_server": {}})),
+     ("POST", "/server/u7/restart", {"restart_server": {"stop_type": "soft", "timeout": "60",
+                                                       "timeout_action": "ignore"}}),
+     ("POST", "/server/u7/restart", {"restart_server": {"stop_type": "hard"}})),
     (bare(backends.OVHcloudBackend, service_name="proj"), "_find_instance", {"id": "o7"}, "_api",
+     ("POST", "/cloud/project/proj/instance/o7/reboot", {"type": "soft"}),
      ("POST", "/cloud/project/proj/instance/o7/reboot", {"type": "hard"})),
-    (bare(backends.ExoscaleBackend), "vm_exists", True, "_exo", ("compute", "instance", "reboot", "vm1", "-f")),
+    (bare(backends.ExoscaleBackend), "vm_exists", True, "_exo", ("compute", "instance", "reboot", "vm1", "-f"), None),
 ]
-for b, lookup, found, call, expected in REBOOTS:
+for b, lookup, found, call, soft, hard in REBOOTS:
     name = type(b).__name__
-    with mock.patch.object(type(b), lookup, return_value=found), mock.patch.object(type(b), call) as api:
-        b.reboot_vm("vm1")
-        check(name + ".reboot_vm: calls the provider's reboot for the VM", api.call_args[0] == expected)
-    with mock.patch.object(type(b), lookup, return_value=None), mock.patch.object(type(b), call), \
-            patch_backends("die", side_effect=SystemExit("missing")) as died:
-        try:
-            b.reboot_vm("vm1")
-        except SystemExit:
-            pass
-        check(name + ".reboot_vm: dies for a missing VM", died.called)
-    with mock.patch.object(type(b), lookup, return_value=found), \
-            mock.patch.object(type(b), call, side_effect=RuntimeError("API said no")), \
-            patch_backends("die", side_effect=SystemExit("api")) as died:
-        try:
-            b.reboot_vm("vm1")
-        except SystemExit:
-            pass
-        check(name + ".reboot_vm: dies with the provider's error", died.called and "API said no" in died.call_args[0][0])
+    for method, expected in (("soft_reboot_vm", soft), ("hard_reset_vm", hard)):
+        with mock.patch.object(type(b), lookup, return_value=found), mock.patch.object(type(b), call) as api:
+            made = getattr(b, method)("vm1")
+        if expected is None:
+            check("{}.{}: the provider has no such call, so none is made".format(name, method),
+                  made is False and not api.called)
+            continue
+        check("{}.{}: calls the provider's documented call".format(name, method),
+              made is True and api.call_args[0] == expected)
+        with mock.patch.object(type(b), lookup, return_value=None), mock.patch.object(type(b), call) as api, \
+                mock.patch.object(lab_creation, "warn") as warned:
+            check("{}.{}: a missing VM is reported, not fatal".format(name, method),
+                  getattr(b, method)("vm1") is False and warned.called and not api.called)
+        with mock.patch.object(type(b), lookup, return_value=found), \
+                mock.patch.object(type(b), call, side_effect=RuntimeError("API said no")), \
+                mock.patch.object(lab_creation, "warn") as warned:
+            check("{}.{}: the provider's error is reported, not fatal".format(name, method),
+                  getattr(b, method)("vm1") is False and "API said no" in warned.call_args[0][0])
+    check(name + ": declares the states its provider reports while a VM restarts", bool(type(b).REBOOTING_STATES))
 gcp = bare(backends.GCPBackend, zone="europe-west1-b")
 with mock.patch.object(backends.GCPBackend, "_gcloud") as gc:
-    gcp.reboot_vm("vm1")
-check("GCPBackend.reboot_vm: resets the instance in its zone",
-      gc.call_args[0] == ("compute", "instances", "reset", "vm1", "--zone", "europe-west1-b"))
+    check("GCPBackend.soft_reboot_vm: Compute Engine documents no soft reboot",
+          gcp.soft_reboot_vm("vm1") is False and not gc.called)
+    check("GCPBackend.hard_reset_vm: resets the instance in its zone",
+          gcp.hard_reset_vm("vm1") is True
+          and gc.call_args[0] == ("compute", "instances", "reset", "vm1", "--zone", "europe-west1-b"))
 with mock.patch.object(backends.HarvesterBackend, "_virtctl", return_value=done()) as vc:
-    hv.reboot_vm("vm1")
-check("HarvesterBackend.reboot_vm: virtctl restart", vc.call_args[0] == ("restart", "vm1"))
+    check("HarvesterBackend.soft_reboot_vm: virtctl restart",
+          hv.soft_reboot_vm("vm1") is True and vc.call_args[0] == ("restart", "vm1"))
+    vc.reset_mock()
+    hv.hard_reset_vm("vm1")
+    check("HarvesterBackend.hard_reset_vm: a forced stop with no grace period, then a start",
+          [c[0] for c in vc.call_args_list] == [("stop", "vm1", "--grace-period", "0", "--force"), ("start", "vm1")])
 
 # ── AWS secondary private IPs ─────────────────────────────────────────────────────────────────────────────────────
 INSTANCE = {"InstanceId": "i-1", "NetworkInterfaces": [

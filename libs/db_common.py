@@ -15,9 +15,8 @@
 import re
 import secrets
 import shlex
-import time
 
-from lab_creation import (ssh_run, ssh_output, reboot_vm, check_ssh_conn, detect_os, die, install_packages,
+from lab_creation import (ssh_run, ssh_output, detect_os, die, install_packages,
                           open_guest_port, package_available)
 
 _SUSE_IDS = ("sle-micro", "slemicro")
@@ -51,15 +50,9 @@ def mariadb_install_suse(hostname):
     ssh_run(hostname, "systemctl enable --now mariadb.service", check=False)
 
 
-def mariadb_install_slemicro(hostname, virt_srv):
+def mariadb_install_slemicro(hostname):
     print("- Installing MariaDB on {} (SLE Micro — transactional)".format(hostname))
-    # reboot=False: the reboot below goes through the hypervisor, which also covers a node whose own
-    # `systemctl reboot` does not come back.
-    install_packages(hostname, ["mariadb", "mariadb-client"], reboot=False)
-    print("- Rebooting {} to activate transactional changes".format(hostname))
-    reboot_vm(virt_srv, hostname)
-    time.sleep(5)
-    check_ssh_conn(hostname)
+    install_packages(hostname, ["mariadb", "mariadb-client"])
     ssh_run(hostname, "systemctl enable --now mariadb.service", check=False)
 
 
@@ -131,7 +124,7 @@ def _mariadb_configure_os(hostname, db, user, user_password, root_password, port
         print("Connect: mysql -h {} -P {} -u {} -p -D {}".format(hostname, port, user, db or ""))
 
 
-def setup_mariadb_os(hostname, cfg, virt_srv=None):
+def setup_mariadb_os(hostname, cfg):
     """
     Installs MariaDB natively on `hostname` (no container) and configures it
     per `cfg` — the "mariadb" JSON section fields documented in
@@ -148,7 +141,7 @@ def setup_mariadb_os(hostname, cfg, virt_srv=None):
     port = digits_only(cfg, "mariadb_port", "3306", "mariadb.mariadb_port")
 
     if os_id in _SUSE_IDS:
-        mariadb_install_slemicro(hostname, virt_srv)
+        mariadb_install_slemicro(hostname)
     elif os_id in _SUSE_ZYPPER_IDS or os_id.startswith("opensuse"):
         mariadb_install_suse(hostname)
     elif os_id in _RHEL_IDS:
@@ -207,7 +200,7 @@ def pg_install_suse(hostname, pg_ver):
             "systemctl enable --now postgresql-{}.service 2>/dev/null || true".format(pg_ver), check=False)
 
 
-def pg_install_slemicro(hostname, pg_ver, virt_srv):
+def pg_install_slemicro(hostname, pg_ver):
     print("- Installing PostgreSQL {} on {} (SLE Micro — transactional)".format(pg_ver, hostname))
     if package_available(hostname, "postgresql{}-server".format(pg_ver)):
         pkgs = ["postgresql{}-server".format(pg_ver), "postgresql{}".format(pg_ver)]
@@ -216,12 +209,7 @@ def pg_install_slemicro(hostname, pg_ver, virt_srv):
     else:
         die("Could not install PostgreSQL on {}: neither 'postgresql{}-server' nor 'postgresql-server' is "
             "available in its repositories.".format(hostname, pg_ver))
-    # reboot=False: the reboot below goes through the hypervisor instead.
-    install_packages(hostname, pkgs, reboot=False)
-    print("- Rebooting {} to activate transactional changes".format(hostname))
-    reboot_vm(virt_srv, hostname)
-    time.sleep(5)
-    check_ssh_conn(hostname)
+    install_packages(hostname, pkgs)
     ssh_run(hostname, (
         "if [[ ! -f /var/lib/pgsql/data/PG_VERSION ]]; then\n"
         "    su - postgres -s /bin/bash -c 'initdb -D /var/lib/pgsql/data' 2>/dev/null || \\\n"
@@ -329,7 +317,7 @@ _PG_RHEL_IDS = _RHEL_IDS
 _PG_DEBIAN_IDS = _DEBIAN_IDS
 
 
-def setup_postgresql_os(hostname, cfg, virt_srv=None):
+def setup_postgresql_os(hostname, cfg):
     """
     Installs PostgreSQL natively on `hostname` (no container) and
     configures it per `cfg` — the "postgresql" JSON section's OS-mode
@@ -344,7 +332,7 @@ def setup_postgresql_os(hostname, cfg, virt_srv=None):
     port = digits_only(cfg, "postgresql_port", "5432", "postgresql.postgresql_port")
 
     if os_id in _PG_SUSE_IDS:
-        pg_install_slemicro(hostname, pg_ver, virt_srv)
+        pg_install_slemicro(hostname, pg_ver)
     elif os_id in _PG_SUSE_ZYPPER_IDS or os_id.startswith("opensuse"):
         pg_install_suse(hostname, pg_ver)
     elif os_id in _PG_RHEL_IDS:

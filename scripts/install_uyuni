@@ -241,7 +241,7 @@ import addon_common as ac  # noqa: E402
 import primary  # noqa: E402
 import k8s  # noqa: E402
 import mgr_server as ms  # noqa: E402
-from lab_creation import ssh_run, reboot_vm, check_ssh_conn, die, install_packages  # noqa: E402
+from lab_creation import ssh_run, reboot_host, die, install_packages  # noqa: E402
 # The shared mgradm helpers are in libs/mgradm_common.py, and they are imported here under their original names.
 from mgradm_common import (  # noqa: E402
     run_install_with_pg_hba_guard as _run_install_with_pg_hba_guard,
@@ -254,9 +254,10 @@ def _admin(cfg):
     return cfg.get("uyuni_admin") or "admin", cfg.get("uyuni_password") or "Uyuni12345"
 
 
-def _install_tooling(hostname, virt_srv):
+def _install_tooling(hostname):
     """
-    Add Uyuni's community OBS repository, install mgradm and mgrctl, and reboot through the hypervisor. mgradm and
+    Add Uyuni's community OBS repository and install mgradm and mgrctl, rebooting into the new snapshot on a
+    transactional host. mgradm and
     mgrctl are not in the default repositories of an SL Micro image. zypper ref can print a key-import error on the
     read-only RPM database and still exit 0, so the exit code is the signal that counts; the transactional-update
     install imports the key inside its own snapshot.
@@ -272,15 +273,11 @@ def _install_tooling(hostname, virt_srv):
         die("could not add/refresh the Uyuni server repository on '{}'".format(hostname))
 
     print("- Installing mgradm tooling")
-    # reboot=False: the reboot below goes through the hypervisor instead.
     install_packages(hostname, ["mgradm", "mgradm-bash-completion", "mgrctl", "mgrctl-bash-completion",
-                                "uyuni-storage-setup-server"], reboot=False)
-    reboot_vm(virt_srv, hostname)
-    time.sleep(5)
-    check_ssh_conn(hostname)
+                                "uyuni-storage-setup-server"])
 
 
-def setup_uyuni(hostname, virt_srv, cfg, lab_file=None):
+def setup_uyuni(hostname, cfg, lab_file=None):
     """
     Install Uyuni on a host VM with mgradm, then configure it through libs/mgr_server.py, the same steps install_smlm
     runs for its podman deployment. lab_file: as setup_smlm_podman's, it lets a step that exhausts its retries hand
@@ -294,7 +291,7 @@ def setup_uyuni(hostname, virt_srv, cfg, lab_file=None):
     if preinstalled:
         print("- uyuni_preinstalled: uyuni-server already present — skipping the tooling install")
     else:
-        _install_tooling(hostname, virt_srv)
+        _install_tooling(hostname)
 
     extra_dsk = cfg.get("uyuni_extra_dsk") or ""
     if extra_dsk and not preinstalled:
@@ -302,9 +299,7 @@ def setup_uyuni(hostname, virt_srv, cfg, lab_file=None):
             print("- Mounting extra disk {}".format(dsk))
             device, mountpoint = dsk.split(",", 1)
             ssh_run(hostname, "echo '{} {} xfs defaults,nofail 1 2' >> /etc/fstab".format(device, mountpoint))
-        reboot_vm(virt_srv, hostname)
-        time.sleep(5)
-        check_ssh_conn(hostname)
+        reboot_host(hostname)
 
     # An existing container means an earlier install got past the bootstrap; mgradm refuses a second install.
     if ssh_run(hostname, container, check=False).returncode == 0:
@@ -314,9 +309,7 @@ def setup_uyuni(hostname, virt_srv, cfg, lab_file=None):
         _run_install_with_pg_hba_guard(hostname, ms.mgradm_install_cmd(
             cfg, "uyuni", admin, password, cfg.get("uyuni_email") or "admin@lab.local", cfg.get("uyuni_org") or "lab"))
         time.sleep(60)
-        ssh_run(hostname, "reboot", check=False)
-        time.sleep(5)
-        check_ssh_conn(hostname)
+        reboot_host(hostname)
     _ensure_server_container_active(hostname)
     if cfg.get("uyuni_image_admin_pass"):
         ms.rotate_admin_password(hostname, admin, password, cfg["uyuni_image_admin_pass"], "uyuni")
@@ -371,9 +364,7 @@ def main():
         sys.exit(1)
     lab_file = sys.argv[1]
     definition = primary.load_definition(lab_file)
-    config = primary.load_config()
     cfg = _resolved(definition.get("uyuni", {}) or {})
-    virt_srv = config.get("VIRT_SRV", "")
     # on_addon_nodes semantics: respect an inherited _vm_name, else scan for nodes with "uyuni" in their addons[] list.
     nodes = list(k8s.addon_nodes(definition, "uyuni", vm_name=os.environ.get("_vm_name") or None))
 
@@ -386,7 +377,7 @@ def main():
         return
 
     for vm_name, _ssh_cmd in nodes:
-        setup_uyuni(vm_name, virt_srv, cfg, lab_file=lab_file)
+        setup_uyuni(vm_name, cfg, lab_file=lab_file)
 
 
 if __name__ == "__main__":

@@ -71,8 +71,7 @@ def run(cfg, container_exists, present_channels=""):
         return FakeResult()
 
     ism.ssh_run = fake_ssh_run
-    ism.reboot_vm = lambda virt_srv, hostname: calls.append("REBOOT")
-    ism.check_ssh_conn = lambda hostname: calls.append("CHECK_SSH")
+    ism.reboot_host = _lc.reboot_host = lambda hostname, timeout=600: calls.append("REBOOT")
     ism.time.sleep = lambda s: None
     guard = []
     mgradm_common.run_install_with_pg_hba_guard = lambda hostname, cmd: guard.append(cmd)
@@ -81,7 +80,7 @@ def run(cfg, container_exists, present_channels=""):
     for name in dir(ism.sc):
         if name.startswith("ensure_"):
             setattr(ism.sc, name, (lambda n: lambda *a, **k: sc_calls.append(n))(name))
-    ism.setup_smlm_podman("smlm.lab", "qemu:///system", cfg)
+    ism.setup_smlm_podman("smlm.lab", cfg)
     return calls, guard, sc_calls
 
 
@@ -192,7 +191,7 @@ def _no_mgradm(hostname, cmd, check=True, capture=False, input_text=None):
 
 ism.ssh_run = _no_mgradm
 try:
-    ism._register_byos_image("smlm.lab", "qemu:///system", "R")
+    ism._register_byos_image("smlm.lab", "R")
     check("byos without mgradm dies", False)
 except Died as e:
     check("byos without mgradm names the BYOS image", "BYOS image" in str(e))

@@ -222,7 +222,7 @@ class HarvesterBackend(VMBackend):
         return state if result.returncode == 0 and state else "not found"
 
     def start_vm(self, vm_name):
-        """Power the VM on through virtctl, as reboot_vm() and delete_vm() drive it."""
+        """Power the VM on through virtctl, as soft_reboot_vm() and delete_vm() drive it."""
         if self.vm_state(vm_name) == "not found":
             die("no Harvester VirtualMachine '{}' — cannot start it".format(vm_name))
         result = self._virtctl("start", vm_name)
@@ -246,15 +246,23 @@ class HarvesterBackend(VMBackend):
             time.sleep(POWER_POLL_SECONDS)
         log("- '{}' has not reported itself stopped after {}s".format(vm_name, timeout))
 
-    def reboot_vm(self, vm_name):
-        result = self._virtctl("restart", vm_name)
-        if result.returncode != 0:
-            die("virtctl restart failed for '{}'".format(vm_name))
+    # KubeVirt's printableStatus values for a VM on its way down or up.
+    REBOOTING_STATES = frozenset(("Provisioning", "Starting", "Stopping", "Migrating"))
+
+    def soft_reboot_vm(self, vm_name):
+        """`virtctl restart`: KubeVirt stops the VM instance gracefully and starts it again."""
+        return self._virtctl("restart", vm_name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+    def hard_reset_vm(self, vm_name):
+        """`virtctl stop --grace-period 0 --force` (KubeVirt's power-cord pull), then `virtctl start`."""
+        stopped = self._virtctl("stop", vm_name, "--grace-period", "0", "--force",
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return stopped.returncode == 0 and self._virtctl(
+            "start", vm_name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
     def delete_vm(self, vm_name):
         """Graceful virtctl stop first (short timeout), then kubectl delete —
-        mirrors this project's existing graceful-then-forceful pattern
-        (reboot_vm's SSH-first, ACPI-then-hard-reset escalation)."""
+        mirrors this project's graceful-then-forceful pattern (node_reboot's escalation)."""
         log("Deleting VM '{}'".format(vm_name))
         self._virtctl("stop", vm_name, timeout=30)
         result = self._kubectl("delete", "virtualmachine", vm_name, "--ignore-not-found",

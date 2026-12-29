@@ -19,7 +19,7 @@ import primary
 from lab_creation import _RED, _YELLOW, _RESET, log, die
 from backend_base import (
     _parse_sku_table, _poll_for_ip, _cloud_no_mac, guest_subnet_cidr, _cloud_reachable_for_keep, _cloud_no_ip,
-    VMBackend,
+    REBOOT_GRACE_SECONDS, VMBackend,
 )
 
 
@@ -310,14 +310,25 @@ class UpCloudBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
+    # "maintenance" is the temporary state UpCloud uses while it works on a server.
+    REBOOTING_STATES = frozenset(("maintenance",))
+
+    def soft_reboot_vm(self, vm_name):
+        """
+        POST /server/{uuid}/restart with stop_type soft: an ACPI signal, and the start once the server has shut down.
+        timeout_action "ignore" leaves a server that does not shut down in time running, for hard_reset_vm().
+        """
+        return self._restart(vm_name, {"stop_type": "soft", "timeout": str(REBOOT_GRACE_SECONDS),
+                                       "timeout_action": "ignore"})
+
+    def hard_reset_vm(self, vm_name):
+        """POST /server/{uuid}/restart with stop_type hard: the equivalent of a power cycle."""
+        return self._restart(vm_name, {"stop_type": "hard"})
+
+    def _restart(self, vm_name, how):
         server = self._find_server(vm_name)
-        if not server:
-            die("UpCloud server '{}' not found — cannot reboot".format(vm_name))
-        try:
-            self._api("POST", "/server/{}/restart".format(server["uuid"]), {"restart_server": {}})
-        except RuntimeError as e:
-            die(str(e))
+        return self._platform_call(vm_name, "restart", server, lambda: self._api(
+            "POST", "/server/{}/restart".format(server["uuid"]), {"restart_server": how}))
 
     def vm_state(self, vm_name):
         server = self._find_server(vm_name)

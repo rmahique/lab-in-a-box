@@ -99,12 +99,11 @@ def run_uyuni(cfg, container_exists=False, preinstalled_ok=False):
     iu.ssh_run = fake_ssh_run
     ms.ssh_run = fake_ssh_run
     iu.install_packages = lambda host, pkgs, reboot=True: calls.append("INSTALL " + " ".join(pkgs))
-    iu.reboot_vm = lambda virt_srv, hostname: calls.append("REBOOT")
-    iu.check_ssh_conn = lambda hostname: None
+    iu.reboot_host = lambda hostname, timeout=600: calls.append("REBOOT")
     iu._run_install_with_pg_hba_guard = lambda hostname, c: guard.append(c)
     iu._ensure_server_container_active = lambda hostname: None
     del SC_CALLS[:]
-    iu.setup_uyuni("uyuni.lab", "virt1", cfg, lab_file="lab.json")
+    iu.setup_uyuni("uyuni.lab", cfg, lab_file="lab.json")
     return calls, inputs, guard
 
 

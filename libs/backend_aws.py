@@ -435,14 +435,14 @@ class AWSBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
+    # EC2 documents no reset call: reboot-instances turns into a hard reboot itself when the guest does not shut
+    # down within a few minutes, so hard_reset_vm() is the base class's "no such call".
+    REBOOTING_STATES = frozenset(("pending", "stopping", "shutting-down"))
+
+    def soft_reboot_vm(self, vm_name):
         instance = self._find_instance(vm_name)
-        if not instance:
-            die("EC2 instance '{}' not found — cannot reboot".format(vm_name))
-        try:
-            self._aws("ec2", "reboot-instances", "--instance-ids", instance["InstanceId"])
-        except RuntimeError as e:
-            die(str(e))
+        return self._platform_call(vm_name, "reboot", instance, lambda: self._aws(
+            "ec2", "reboot-instances", "--instance-ids", instance["InstanceId"]))
 
     def vm_state(self, vm_name):
         instance = self._find_instance(vm_name)

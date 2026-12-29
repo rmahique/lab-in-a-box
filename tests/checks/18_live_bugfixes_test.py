@@ -2,7 +2,6 @@
 # Regression tests for live-deployment bugs. SSH and subprocess calls are mocked. Run from 18_live_bugfixes.sh, in its own container (see tests/run_tests.sh).
 import json
 import shlex
-import socket
 import subprocess
 import sys
 from unittest import mock
@@ -583,105 +582,21 @@ check("delete_vm: the undefine call includes --remove-all-storage",
       "--remove-all-storage" in virsh_calls[1])
 
 
-# ── reboot_vm: reboot over SSH when the guest is reachable ─────────────────
-# virsh reset can boot back into an older transactional-update snapshot, and ACPI signals often never reach the guest. A
-# reboot from inside the guest over SSH is reliable. The virsh escalation is used only when the guest is not reachable.
-sync_ssh_calls = []
-
-
-def _fake_ssh_run(hostname, cmd, **kwargs):
-    sync_ssh_calls.append((hostname, cmd, kwargs))
-    return FakeResult(returncode=0)
-
-
-class _FakeSocket:
-    def close(self):
-        pass
-
-
-# Happy path: the guest is reachable over SSH -> reboots directly, never
-# touches virsh at all.
+# ── soft_reboot_vm / hard_reset_vm: virsh reboot asks the guest, virsh reset does not ──────────────────────────
 virsh_calls.clear()
-sync_ssh_calls.clear()
-backend_libvirt.ssh_run = _fake_ssh_run
 subprocess.run = _fake_virsh_run
-socket.create_connection = lambda addr, timeout=None: _FakeSocket()
-backend.reboot_vm("vm1")
-check("reboot_vm: reboots directly over SSH when the guest is reachable",
-      any(h == "vm1" and c == "sync && reboot" for h, c, kw in sync_ssh_calls))
-check("reboot_vm: the SSH reboot command is check=False (a dropped connection is expected)",
-      all(kw.get("check") is False for h, c, kw in sync_ssh_calls))
-check("reboot_vm: never touches virsh when the guest is reachable over SSH",
-      len(virsh_calls) == 0)
-
-# The guest is NOT reachable over SSH -> falls back to virsh's ACPI reboot,
-# which succeeds this time -> nothing further needed.
-virsh_calls.clear()
-sync_ssh_calls.clear()
-
-
-def _unreachable(addr, timeout=None):
-    raise OSError("connection refused")
-
-
-socket.create_connection = _unreachable
-subprocess.run = _fake_virsh_run
-backend.reboot_vm("vm1")
-check("reboot_vm: falls back to virsh when the guest isn't reachable over SSH",
-      len(sync_ssh_calls) == 0 and any("reboot" in a for a in virsh_calls))
-check("reboot_vm: unreachable-guest happy path never calls shutdown or reset",
-      not any("shutdown" in a or "reset" in a for a in virsh_calls))
-
-# Unreachable guest, AND the ACPI reboot's event never arrives, but the
-# escalated ACPI shutdown's event DOES -> starts the domain back up, never
-# touches `reset`.
-virsh_calls.clear()
-
-
-def _fake_virsh_reboot_fails_shutdown_works(args, **kwargs):
-    virsh_calls.append(args)
-    if "event" in args:
-        # First event call is for the reboot; second is for the shutdown.
-        is_first = sum(1 for a in virsh_calls if "event" in a) == 1
-        return FakeResult(returncode=1 if is_first else 0)
-    if "domstate" in args:
-        return FakeResult(returncode=0, stdout="shut off\n")
-    return FakeResult(returncode=0)
-
-
-subprocess.run = _fake_virsh_reboot_fails_shutdown_works
-backend.reboot_vm("vm1")
-check("reboot_vm: escalates to a graceful shutdown+start cycle, not reset",
-      any("shutdown" in a for a in virsh_calls) and any("start" in a for a in virsh_calls)
+check("soft_reboot_vm: virsh reboot, and reports the request made",
+      backend.soft_reboot_vm("vm1") is True and any("reboot" in a for a in virsh_calls)
       and not any("reset" in a for a in virsh_calls))
-
-# Unreachable guest, and neither the reboot's nor the shutdown's lifecycle
-# event arrives, and domstate never reports "shut off" either -> only THEN
-# falls back to a hard reset, as a genuine last resort.
 virsh_calls.clear()
+check("hard_reset_vm: virsh reset, and reports the request made",
+      backend.hard_reset_vm("vm1") is True and any("reset" in a for a in virsh_calls))
+subprocess.run = lambda args, **kwargs: virsh_calls.append(args) or FakeResult(returncode=1)
+check("soft_reboot_vm / hard_reset_vm: a failed virsh call reports the request not made",
+      backend.soft_reboot_vm("vm1") is False and backend.hard_reset_vm("vm1") is False)
 
 
-def _fake_virsh_run_no_event(args, **kwargs):
-    virsh_calls.append(args)
-    if "event" in args:
-        return FakeResult(returncode=1)
-    if "domstate" in args:
-        return FakeResult(returncode=0, stdout="running\n")
-    return FakeResult(returncode=0)
-
-
-subprocess.run = _fake_virsh_run_no_event
-backend.reboot_vm("vm1")
-check("reboot_vm: still falls back to a hard reset when nothing graceful works",
-      any("reset" in a for a in virsh_calls))
-check("reboot_vm: tries shutdown before giving up and resetting",
-      virsh_calls.index(next(a for a in virsh_calls if "shutdown" in a))
-      < virsh_calls.index(next(a for a in virsh_calls if "reset" in a)))
-
-socket.create_connection = socket.create_connection
-
-
-# ── vm_is_reusable / reboot_vm: Python 3.6 subprocess arguments ───────────────
+# ── vm_is_reusable / soft_reboot_vm / hard_reset_vm: Python 3.6 subprocess arguments ───────────────
 # These calls use stdout=PIPE, stderr=PIPE and universal_newlines=True. capture_output and text need Python 3.7 or later,
 # and the test suite runs on 3.6.
 def _py36_strict_run(args, **kwargs):
@@ -690,7 +605,7 @@ def _py36_strict_run(args, **kwargs):
     if "capture_output" in kwargs or "text" in kwargs:
         raise TypeError("run() got an unexpected keyword argument (mimics Python 3.6)")
     if "event" in args:
-        return FakeResult(returncode=1)  # no lifecycle event -> forces reboot_vm's escalation
+        return FakeResult(returncode=1)
     if "domstate" in args:
         return FakeResult(returncode=0, stdout="shut off\n")
     return FakeResult(returncode=0)
@@ -709,21 +624,26 @@ except TypeError as e:
 check("vm_is_reusable: its domstate check never raises TypeError under Python-3.6-strict "
       "subprocess.run kwargs", domstate_error is None)
 
-socket.create_connection = lambda addr, timeout=None: (_ for _ in ()).throw(OSError("unreachable"))
-domstate_error = None
+reboot_error = None
 try:
-    # Guest unreachable over SSH -> falls to the virsh escalation path;
-    # reboot/shutdown both "fail" (no event) under this fake -> reaches the
-    # domstate check (the second fix) -> "shut off" -> starts the domain.
-    backend.reboot_vm("vm1")
+    backend.soft_reboot_vm("vm1")
+    backend.hard_reset_vm("vm1")
 except TypeError as e:
-    domstate_error = e
-check("reboot_vm: its domstate check never raises TypeError under Python-3.6-strict "
-      "subprocess.run kwargs", domstate_error is None)
-socket.create_connection = socket.create_connection
+    reboot_error = e
+check("soft_reboot_vm / hard_reset_vm never raise TypeError under Python-3.6-strict subprocess.run kwargs",
+      reboot_error is None)
 
 
 # ── push_provisioning_files (cloud-init): vm_name paths are quoted ──────────
+sync_ssh_calls = []
+
+
+def _fake_ssh_run(hostname, cmd, **kwargs):
+    sync_ssh_calls.append((hostname, cmd, kwargs))
+    return FakeResult(returncode=0)
+
+
+backend_libvirt.ssh_run = _fake_ssh_run
 # The paths that build the NoCloud ISO are shell-quoted. The glob and the pattern expansion in the same command stay unquoted, on purpose.
 rsync_calls = []
 
@@ -832,13 +752,12 @@ check("_run_install_with_pg_hba_guard: dies if mgradm install's own exit code is
 
 # setup_uyuni(): the --organization value is shell-quoted as one argument.
 install_uyuni.ssh_run = FakeSSH([("podman container exists uyuni-server", FakeResult(returncode=1))])
-install_uyuni.reboot_vm = lambda virt_srv, hostname: None
-install_uyuni.check_ssh_conn = lambda hostname: None
+install_uyuni.reboot_host = lambda hostname, timeout=600: None
 install_uyuni.time.sleep = lambda s: None
 captured_install_cmd = []
 install_uyuni._run_install_with_pg_hba_guard = lambda hostname, cmd: captured_install_cmd.append(cmd)
 install_uyuni._ensure_server_container_active = lambda hostname: None
-install_uyuni.setup_uyuni("host1", "virt1", {"uyuni_org": "SUSE Test"})
+install_uyuni.setup_uyuni("host1", {"uyuni_org": "SUSE Test"})
 check("setup_uyuni(): a multi-word uyuni_org is shell-quoted as ONE argument, not split",
       "--organization 'SUSE Test'" in captured_install_cmd[0])
 
@@ -1242,10 +1161,8 @@ check("setup_vm.py: cloud_dns_image() reaches ensure_cloud_dns_vm() as preferred
 # way down, and a blanket "2 + delay_min minutes for the cluster to stabilise" after an install that already waits
 # for every node to report Ready.
 _lab = (_REPO / "scripts" / "setup_lab.py").read_text()
-check("the reboot wait compares the node's own boot id",
-      "lc.boot_id(vm_name)" in _lab and "lc.wait_for_reboot(vm_name, boot_ids[vm_name])" in _lab)
-check("the boot id is taken before the node is rebooted",
-      _lab.index("boot_ids[vm_name] = lc.boot_id(vm_name)") < _lab.index("for_existing=True).reboot_vm(vm_name)"))
+check("a kept node is rebooted through node_reboot, which waits for the node's own new boot id",
+      "node_reboot.reboot_node(vm_name, definition=definition, config=config)" in _lab)
 check("the cluster is waited for by its own system workloads",
       "k8s.wait_system_ready(" in _lab and "delay_min" in _lab)
 check("setup_lab no longer sleeps at all", "time.sleep(" not in _lab)

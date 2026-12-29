@@ -36,7 +36,7 @@ from lab_creation import (  # noqa: E402
     validate_lab_definition, load_vm_vars,
     prepare_ignition_combustion, prepare_cloud_init,
     prepare_virt_customize_for_vm, prepare_install_iso,
-    add_to_dns, clean_ssh_keys, check_ssh_conn, boot_id, wait_for_reboot,
+    add_to_dns, clean_ssh_keys, check_ssh_conn,
     run_node_commands, register_suse, use_lab_dns,
 )
 from targets import is_existing_node  # noqa: E402
@@ -45,6 +45,7 @@ import harvester  # noqa: E402
 import images  # noqa: E402
 import overlay  # noqa: E402
 import ssh_keys  # noqa: E402
+import node_reboot  # noqa: E402
 from destroy_vm import destroy_vm  # noqa: E402
 
 
@@ -401,13 +402,8 @@ def provision_vm(definition, config, defaults, vm_name, ensure_cloud_dns=True):
         # setup_lab.py's Kubernetes phase (k8s.HarvesterDistro).
         log("\t\tVM \"{}\" created (Harvester cluster \"{}\", VIP {})".format(vm_name, harv_clu, harv_vip))
         return []
-    # A provider's reboot call returns before the node goes down, and its SSH port keeps answering until it does, so
-    # the node's own boot id is what shows the reboot happened; anything sent before that reaches a node shutting down.
-    previous_boot = boot_id(ssh_target)
-    backend.reboot_vm(vm_name)
-    if previous_boot:
-        wait_for_reboot(ssh_target, previous_boot)
-    check_ssh_conn(ssh_target)
+    # Returns once the node answers with a new boot id, so nothing that follows reaches it on its way down.
+    node_reboot.reboot_node(vm_name, ssh_target, definition, config)
 
     # A BYOS SUSE image has no package repositories until it is registered, and everything from here on may install
     # packages. Done over SSH once the node is up, so it is the same for every provisioning method and backend.

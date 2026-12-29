@@ -13,6 +13,7 @@ it is destroyed.
     lab_name(lab_file)              -> the name a lab is recorded under, which is its definition's base name
     record(definition, lab_file)    -> create or update this lab's entry, and log it
     entry(lab) / entries()          -> one lab's entry, or every lab's, newest first
+    lab_of(node)                    -> the entry of the lab node `node` belongs to
     forget(lab)                     -> remove a lab's entry, and log it
     drop_nodes(lab, nodes)          -> take nodes off a lab's entry, for ones that no longer exist
     log_event(action, lab, nodes)   -> append one line to event_log()
@@ -144,6 +145,11 @@ def entries(config=None) -> list:
         return []
     found = [entry(path.name[:-len(".json")], config) for path in names]
     return sorted((e for e in found if e.get("lab")), key=lambda e: e.get("updated", ""), reverse=True)
+
+
+def lab_of(node: str, config=None) -> dict:
+    """The entry of the most recently updated lab whose nodes include `node`; {} when none does."""
+    return next((found for found in entries(config) if node in (found.get("nodes") or [])), {})
 
 
 def record(definition, lab_file, config=None) -> dict:

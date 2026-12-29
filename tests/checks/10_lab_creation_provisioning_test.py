@@ -213,22 +213,10 @@ with mock.patch.object(lc, "pending_snapshot", return_value=False), mock.patch.o
     check("reboot_into_pending_snapshot: no reboot when nothing is pending",
           lc.reboot_into_pending_snapshot("vm1") is False and run.call_count == 0)
 with mock.patch.object(lc, "pending_snapshot", return_value=True), \
-        mock.patch.object(lc, "boot_id", return_value="abc-123"), \
-        mock.patch.object(lc, "ssh_run") as run, \
-        mock.patch.object(lc, "wait_for_reboot", return_value=True) as wait:
-    rebooted = lc.reboot_into_pending_snapshot("vm1")
-check("reboot_into_pending_snapshot: reboots and waits for a new boot ID",
-      rebooted is True and run.call_args[0][1] == "systemctl reboot" and wait.call_args[0][:2] == ("vm1", "abc-123"))
-with mock.patch.object(lc, "pending_snapshot", return_value=True), \
-        mock.patch.object(lc, "boot_id", return_value="abc-123"), \
-        mock.patch.object(lc, "ssh_run"), \
-        mock.patch.object(lc, "wait_for_reboot", return_value=False):
-    died = False
-    try:
-        lc.reboot_into_pending_snapshot("vm1", timeout=5)
-    except SystemExit:
-        died = True
-check("reboot_into_pending_snapshot: dies when the host does not come back", died)
+        mock.patch.object(lc, "reboot_host") as reboot:
+    rebooted = lc.reboot_into_pending_snapshot("vm1", timeout=5)
+check("reboot_into_pending_snapshot: reboots with reboot_host, which escalates to the node's platform",
+      rebooted is True and reboot.call_args == mock.call("vm1", timeout=5))
 with mock.patch.object(lc, "wait_for_ssh_command", return_value=True) as wait:
     lc.wait_for_transactional_update_lock("vm1", timeout=30)
 check("wait_for_transactional_update_lock: free when the lock file is absent or its PID is gone",

@@ -216,7 +216,7 @@ def _ensure_document_server(hostname, provider, cfg_office):
     return "https://{}:{}".format(hostname, port), jwt_secret
 
 
-def setup_nextcloud_podman(hostname, cfg, virt_srv=None):
+def setup_nextcloud_podman(hostname, cfg):
     """
     Deploys Nextcloud as a standalone podman container directly on
     `hostname` — the official nextcloud image, plus a companion MariaDB or
@@ -266,7 +266,7 @@ def setup_nextcloud_podman(hostname, cfg, virt_srv=None):
             "mariadb_root_password": cfg.get("nextcloud_db_root_password"),
             "mariadb_port": cfg.get("nextcloud_db_port"),
         }, **db_options)
-        result = setup_mariadb_os(hostname, db_cfg, virt_srv)
+        result = setup_mariadb_os(hostname, db_cfg)
         env_args += [
             "-e MYSQL_HOST=127.0.0.1", "-e MYSQL_PORT={}".format(result["port"]),
             "-e MYSQL_DATABASE=nextcloud", "-e MYSQL_USER=nextcloud",
@@ -278,7 +278,7 @@ def setup_nextcloud_podman(hostname, cfg, virt_srv=None):
             "postgresql_password": cfg.get("nextcloud_db_password"),
             "postgresql_port": cfg.get("nextcloud_db_port"),
         }, **db_options)
-        result = setup_postgresql_os(hostname, db_cfg, virt_srv)
+        result = setup_postgresql_os(hostname, db_cfg)
         env_args += [
             "-e POSTGRES_HOST=127.0.0.1", "-e POSTGRES_PORT={}".format(result["port"]),
             "-e POSTGRES_DB=nextcloud", "-e POSTGRES_USER=nextcloud",
@@ -436,7 +436,6 @@ def main():
         sys.exit(1)
     lab_file = sys.argv[1]
     definition = primary.load_definition(lab_file)
-    config = primary.load_config()
     cfg = definition.get("nextcloud", {}) or {}
 
     if (cfg.get("nextcloud_deployment") or "podman") == "kubernetes":
@@ -447,10 +446,9 @@ def main():
         setup_nextcloud_kubernetes(vm_name, cfg)
         return
 
-    virt_srv = config.get("VIRT_SRV", "")
     env_vm_name = os.environ.get("_vm_name") or None
     for vm_name, _ssh_cmd in k8s.addon_nodes(definition, "nextcloud", vm_name=env_vm_name):
-        setup_nextcloud_podman(vm_name, cfg, virt_srv)
+        setup_nextcloud_podman(vm_name, cfg)
 
 
 if __name__ == "__main__":

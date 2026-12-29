@@ -7,7 +7,7 @@ libs/backends.py — hypervisor/VM-backend abstraction.
 
 VMBackend is the interface a compute backend implements to create, destroy and manage the VMs a
 lab definition describes. LibvirtBackend is the default and holds the libvirt/KVM logic. The flat
-functions in lab_creation.py (create_vm, delete_vm, copy_vm_image, vm_is_reusable, reboot_vm,
+functions in lab_creation.py (create_vm, delete_vm, copy_vm_image, vm_is_reusable,
 copy_to_hypervisor, _host_resources) are thin wrappers that build a LibvirtBackend and delegate to
 it, so existing callers keep working.
 

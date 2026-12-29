@@ -335,15 +335,20 @@ class OVHcloudBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
+    REBOOTING_STATES = frozenset(("REBOOT", "HARD_REBOOT"))
+
+    def soft_reboot_vm(self, vm_name):
+        """POST .../instance/{id}/reboot with type soft."""
+        return self._reboot(vm_name, "soft")
+
+    def hard_reset_vm(self, vm_name):
+        """POST .../instance/{id}/reboot with type hard."""
+        return self._reboot(vm_name, "hard")
+
+    def _reboot(self, vm_name, kind):
         instance = self._find_instance(vm_name)
-        if not instance:
-            die("OVHcloud instance '{}' not found — cannot reboot".format(vm_name))
-        try:
-            self._api("POST", "/cloud/project/{}/instance/{}/reboot".format(
-                self.service_name, instance["id"]), {"type": "hard"})
-        except RuntimeError as e:
-            die(str(e))
+        return self._platform_call(vm_name, "reboot", instance, lambda: self._api(
+            "POST", "/cloud/project/{}/instance/{}/reboot".format(self.service_name, instance["id"]), {"type": kind}))
 
     def vm_state(self, vm_name):
         instance = self._find_instance(vm_name)

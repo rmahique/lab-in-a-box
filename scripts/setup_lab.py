@@ -57,6 +57,7 @@ import backends  # noqa: E402
 import harvester  # noqa: E402
 import images  # noqa: E402
 import ipalloc  # noqa: E402
+import node_reboot  # noqa: E402
 import ssh_keys  # noqa: E402
 from destroy_vm import destroy_vm  # noqa: E402
 from setup_vm import ensure_cloud_dns_ready, provision_vm, refresh_kept_node_dns  # noqa: E402
@@ -834,9 +835,6 @@ def phase_reboot_and_wait_kept_nodes(definition, config, keep):
 
     lc.log("Rebooting kept cluster nodes")
     lc._level += 1
-    # Each node's boot id before it is rebooted, so the wait below has evidence the reboot happened rather than a
-    # guess at how long a node takes to stop answering.
-    boot_ids = {}
     for vm_name, node_cfg in definition.get("nodes", {}).items():
         if not node_cfg.get("kcluster"):
             continue
@@ -845,23 +843,8 @@ def phase_reboot_and_wait_kept_nodes(definition, config, keep):
             continue
         lc.log("Restart node {}{}{} (cluster {}{}{})".format(
             lc._RED, vm_name, lc._RESET, lc._RED, node_cfg["kcluster"], lc._RESET))
-        # A kept VM is rebooted by the backend that owns it, found the way the --keep check found it: libvirt
-        # on whichever KVM host runs it, a cloud through its own provider.
-        boot_ids[vm_name] = lc.boot_id(vm_name)
-        backends.get_backend(definition, config, vm_name, for_existing=True).reboot_vm(vm_name)
-    lc._level -= 1
-
-    lc.log("Waiting for cluster nodes to come back online")
-    lc._level += 1
-    for vm_name, node_cfg in definition.get("nodes", {}).items():
-        if not node_cfg.get("kcluster"):
-            continue
-        # The node's own boot id is the evidence that it has rebooted; the port alone answered on the way down,
-        # which is why this used to sleep first and then poll. Without a boot id to compare (it could not be read
-        # before the reboot), the port is still the only thing left to wait for.
-        if boot_ids.get(vm_name):
-            lc.wait_for_reboot(vm_name, boot_ids[vm_name])
-        lc.check_ssh_conn(vm_name)
+        # One node at a time, each back before the next goes down, so a kept cluster never loses all of them.
+        node_reboot.reboot_node(vm_name, definition=definition, config=config)
     lc._level -= 1
 
 

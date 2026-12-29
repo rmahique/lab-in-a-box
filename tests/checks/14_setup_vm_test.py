@@ -56,9 +56,6 @@ class _FakeBackend:
         order.append("create_vm")
         create_vm_kwargs.update(kw)
 
-    def reboot_vm(self, *a, **kw):
-        order.append("reboot_vm")
-
 
 definition = {
     "nodes": {"vm1": {"myip": "192.168.1.50"}},
@@ -83,9 +80,9 @@ setup_vm.add_to_dns = _rec("add_to_dns")
 setup_vm.clean_ssh_keys = _rec("clean_ssh_keys")
 setup_vm.check_ssh_conn = _rec("check_ssh_conn")
 setup_vm.register_suse = _rec("register_suse")
-setup_vm.boot_id = lambda host: order.append("boot_id") or "boot-1"
-reboot_waits = []
-setup_vm.wait_for_reboot = lambda host, old: order.append("wait_for_reboot") or reboot_waits.append((host, old)) or True
+reboots = []
+setup_vm.node_reboot.reboot_node = lambda vm_name, host, definition, config: order.append("reboot_node") or \
+    reboots.append((vm_name, host, definition))
 lab_dns_calls = []
 setup_vm.use_lab_dns = lambda host, ip, domain, check_name="": order.append("use_lab_dns") or lab_dns_calls.append(
     (host, ip, domain, check_name))
@@ -94,12 +91,9 @@ setup_vm.provision_vm(definition, config, defaults, "vm1")
 
 check("provision_vm: MAC resolved before the image is copied",
       order.index("check_or_generate_mac") < order.index("copy_vm_image"))
-check("provision_vm: the boot id is read before the reboot and waited to change after it, since the SSH port of a "
-      "node going down still answers",
-      order.index("boot_id") < order.index("reboot_vm") < order.index("wait_for_reboot")
-      and reboot_waits[-1] == ("192.168.1.50", "boot-1"))
-check("provision_vm: SSH is polled only once the node is in its new boot",
-      order.index("wait_for_reboot") < len(order) - 1 - order[::-1].index("check_ssh_conn"))
+check("provision_vm: the node is rebooted through node_reboot, at the address SSH reaches it, with its lab, so the "
+      "reboot can escalate to its platform",
+      reboots[-1] == ("vm1", "192.168.1.50", definition))
 check("provision_vm: config_method='cloud-init' dispatches to prepare_cloud_init only",
       "prepare_cloud_init" in order
       and "prepare_ignition_combustion" not in order
@@ -112,15 +106,13 @@ check("provision_vm: the VM is created before the first connectivity wait",
       order.index("create_vm") < order.index("check_ssh_conn"))
 check("provision_vm: pointed at the lab DNS right after the first connectivity check, then rebooted and waited on "
       "again, so the reboot shows the DNS configuration lasts",
-      order.count("check_ssh_conn") == 2
+      order.count("check_ssh_conn") == 1
       and order.index("use_lab_dns") == order.index("check_ssh_conn") + 1
-      and order.index("boot_id") == order.index("use_lab_dns") + 1
-      and order.index("reboot_vm") == order.index("boot_id") + 1)
+      and order.index("reboot_node") == order.index("use_lab_dns") + 1)
 check("provision_vm: a libvirt node has no cloud DNS VM to be pointed at", lab_dns_calls[-1][1] == "")
 check("provision_vm: a SUSE node is registered once it is reachable after its reboot, before anything installs "
       "packages on it",
-      order.count("register_suse") == 1
-      and order.index("register_suse") > len(order) - 1 - order[::-1].index("check_ssh_conn"))
+      order.count("register_suse") == 1 and order.index("register_suse") > order.index("reboot_node"))
 check("provision_vm: stale SSH host keys cleaned before the connectivity wait",
       order.index("clean_ssh_keys") < order.index("check_ssh_conn"))
 check("provision_vm: cloud_instance_type is threaded from env through to backend.create_vm() "

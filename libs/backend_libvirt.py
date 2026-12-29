@@ -11,7 +11,6 @@ import json
 import os
 import re
 import shlex
-import socket
 import subprocess
 import tempfile
 import time
@@ -36,7 +35,7 @@ class LibvirtBackend(VMBackend):
     vm_img_loc, lab_setup_path and iso_loc as instance state.
 
     remote_host, iso_loc, vm_img_loc and lab_setup_path are optional. Operations that only need virt_srv
-    (delete_vm, reboot_vm, vm_is_reusable, check_or_generate_mac, list_used_macs) do not require them.
+    (delete_vm, soft_reboot_vm, hard_reset_vm, vm_is_reusable, check_or_generate_mac, list_used_macs) do not require them.
     """
 
     NAME = "libvirt"
@@ -231,7 +230,7 @@ class LibvirtBackend(VMBackend):
         Shut the domain down, keeping its definition and its disks. ACPI first (`virsh shutdown`, the guest's own
         orderly shutdown), and `virsh destroy` once `timeout` seconds have passed without it going down, because an
         ACPI signal often does not reach a guest in this nested-virt setup — the same graceful-then-forceful
-        escalation reboot_vm() and delete_vm() use.
+        escalation delete_vm() and node_reboot use.
         """
         if self.vm_state(vm_name) == "not found":
             die("no domain '{}' on this hypervisor — cannot stop it".format(vm_name))
@@ -244,57 +243,17 @@ class LibvirtBackend(VMBackend):
         log("- '{}' did not shut down in {}s — powering it off".format(vm_name, timeout))
         self._virsh("destroy", vm_name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
-    def reboot_vm(self, vm_name):
-        """
-        Reboot a VM. A guest-side reboot is preferred over virsh or ACPI, because in this nested-virt environment
-        `virsh reset` can boot back into an older transactional-update snapshot, and ACPI signals often do not reach the
-        guest in time.
+    REBOOTING_STATES = frozenset(("in shutdown",))
 
-        If the guest is reachable over SSH, the method runs `reboot` inside the guest and returns at once. The resulting
-        broken pipe or connection reset is the expected outcome. Callers poll for the guest to come back with
-        check_ssh_conn(). The virsh-mediated ACPI and reset sequence is used only when the guest is not reachable over SSH,
-        since there is no other way to intervene in that case.
-        """
-        try:
-            probe = socket.create_connection((vm_name, 22), timeout=3)
-            probe.close()
-            reachable = True
-        except OSError:
-            reachable = False
+    def soft_reboot_vm(self, vm_name):
+        """`virsh reboot`: the hypervisor asks the guest to restart (ACPI or guest agent)."""
+        return self._virsh("reboot", vm_name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           check=False).returncode == 0
 
-        if reachable:
-            ssh_run(vm_name, "sync && reboot", check=False)
-            return
-
-        self._virsh("reboot", vm_name, check=False)
-        event = self._virsh(
-            "event", vm_name, "--event", "lifecycle", "--timeout", "120",
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-        )
-        if event.returncode == 0:
-            return
-
-        log("- \"{}{}{}\" did not reboot — trying a graceful shutdown+start cycle".format(_RED, vm_name, _RESET))
-        self._virsh("shutdown", vm_name, check=False)
-        stopped = self._virsh(
-            "event", vm_name, "--event", "lifecycle", "--timeout", "120",
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-        )
-        # stdout=PIPE/stderr=PIPE/universal_newlines=True, not
-        # capture_output=/text= (Python 3.7+ only) — same fix as
-        # vm_is_reusable() above.
-        state = self._virsh(
-            "domstate", vm_name,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, check=False,
-        )
-        if stopped.returncode == 0 or "shut off" in (state.stdout or ""):
-            self._virsh("start", vm_name, check=False)
-            return
-
-        log("- \"{}{}{}\" did not shut down cleanly either — forcing a hard power cycle "
-            "(last resort; may lose a just-written transactional-update snapshot)".format(
-                _RED, vm_name, _RESET))
-        self._virsh("reset", vm_name, check=False)
+    def hard_reset_vm(self, vm_name):
+        """`virsh reset`: an immediate reset without guest shutdown, which can lose a just-written snapshot."""
+        return self._virsh("reset", vm_name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           check=False).returncode == 0
 
     def delete_vm(self, vm_name):
         """

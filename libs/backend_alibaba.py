@@ -283,14 +283,20 @@ class AlibabaBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
+    REBOOTING_STATES = frozenset(("Pending", "Starting", "Stopping"))
+
+    def soft_reboot_vm(self, vm_name):
+        """RebootInstance with ForceStop false: the instance is stopped normally and started again."""
+        return self._reboot_instance(vm_name, "false")
+
+    def hard_reset_vm(self, vm_name):
+        """RebootInstance with ForceStop true: the equivalent of a power-off, then a start."""
+        return self._reboot_instance(vm_name, "true")
+
+    def _reboot_instance(self, vm_name, force_stop):
         instance = self._find_instance(vm_name)
-        if not instance:
-            die("Alibaba Cloud instance '{}' not found — cannot reboot".format(vm_name))
-        try:
-            self._aliyun("RebootInstance", "--InstanceId", instance["InstanceId"])
-        except RuntimeError as e:
-            die(str(e))
+        return self._platform_call(vm_name, "reboot", instance, lambda: self._aliyun(
+            "RebootInstance", "--InstanceId", instance["InstanceId"], "--ForceStop", force_stop))
 
     def vm_state(self, vm_name):
         instance = self._find_instance(vm_name)

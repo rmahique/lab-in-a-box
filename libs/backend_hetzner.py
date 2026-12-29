@@ -290,14 +290,20 @@ class HetznerBackend(VMBackend):
             return False
         return _cloud_reachable_for_keep(vm_name, self.get_ip(vm_name))
 
-    def reboot_vm(self, vm_name):
+    REBOOTING_STATES = frozenset(("initializing", "starting", "stopping", "migrating"))
+
+    def soft_reboot_vm(self, vm_name):
+        """POST /servers/{id}/actions/reboot: an ACPI reboot request, which the guest has to act on."""
+        return self._server_reboot(vm_name, "reboot")
+
+    def hard_reset_vm(self, vm_name):
+        """POST /servers/{id}/actions/reset: cuts power to the server and starts it again."""
+        return self._server_reboot(vm_name, "reset")
+
+    def _server_reboot(self, vm_name, action):
         server = self._find_server(vm_name)
-        if not server:
-            die("Hetzner server '{}' not found — cannot reboot".format(vm_name))
-        try:
-            self._api("POST", "/servers/{}/actions/reboot".format(server["id"]))
-        except RuntimeError as e:
-            die(str(e))
+        return self._platform_call(vm_name, action, server, lambda: self._api(
+            "POST", "/servers/{}/actions/{}".format(server["id"], action)))
 
     def vm_state(self, vm_name):
         server = self._find_server(vm_name)

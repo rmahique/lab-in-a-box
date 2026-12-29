@@ -1588,20 +1588,25 @@ def wait_for_transactional_update_lock(host: str, timeout: int = 600) -> None:
         die("transactional-update on '{}' was still locked after {}s".format(host, timeout))
 
 
+def reboot_host(host: str, timeout: int = 600) -> None:
+    """
+    Reboot lab node `host` and wait until it is back, escalating from inside to its platform's soft reboot and hard
+    reset (node_reboot.reboot_node(), which finds the node's backend through the registry of running labs). Dies
+    when it does not come back.
+    """
+    import node_reboot
+    node_reboot.reboot_node(host, timeout=timeout)
+
+
 def reboot_into_pending_snapshot(host: str, timeout: int = 600) -> bool:
     """
-    Reboot `host` when a transactional-update snapshot is pending, and wait for the new boot. Packages installed with
-    transactional-update are only in the running system after that reboot, and a later transaction started from the running
-    snapshot discards the pending one. Returns True when it rebooted, False when nothing was pending; dies when the host does
-    not come back within `timeout` seconds.
+    Reboot `host` with reboot_host() when a transactional-update snapshot is pending. Packages installed with
+    transactional-update are only in the running system after that reboot, and a later transaction started from the
+    running snapshot discards the pending one. Returns True when it rebooted, False when nothing was pending.
     """
     if not pending_snapshot(host):
         return False
-    old = boot_id(host)
-    log("Rebooting {}{}{} into its pending transactional-update snapshot".format(_RED, host, _RESET))
-    ssh_run(host, "systemctl reboot", check=False, capture=True)
-    if not wait_for_reboot(host, old, timeout=timeout):
-        die("'{}' did not come back within {}s after rebooting into its pending snapshot".format(host, timeout))
+    reboot_host(host, timeout=timeout)
     return True
 
 
@@ -3306,20 +3311,6 @@ def setup_salt(vm_name, salt_states, lab_setup_path):
         tmpl = Path(lab_setup_path) / "salt-ssh" / state
         out  = salt_dir / "states" / state
         out.write_text(process_template(str(tmpl), {"_vm_name": vm_name}))
-
-
-# ── Misc ──────────────────────────────────────────────────────────────────────
-
-def reboot_vm(virt_srv, vm_name, remote_host=None):
-    """
-    Reboot a VM, forcing a power cycle if it doesn't respond within 120s.
-    Thin wrapper — body moved to backends.LibvirtBackend.reboot_vm().
-
-    remote_host: optional; the KVM host that runs virsh for the fallback
-    used when the guest is not reachable over SSH.
-    """
-    from backends import LibvirtBackend
-    LibvirtBackend(virt_srv, remote_host=remote_host).reboot_vm(vm_name)
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
