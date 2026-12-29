@@ -344,6 +344,58 @@ check("lab DNS recipe, resolved: the lab server and domain globally, and the lin
       and "networkctl reload" in log and "networkctl reconfigure ens5" in log
       and "systemctl restart systemd-resolved" in log)
 
+# ── record_scc_registration() / deregister_suse() ───────────────────────────
+import tempfile  # noqa: E402
+
+
+def _deregister(status, rc=0, transactional=False, recorded=True, ssh_rc=0, stderr=""):
+    """deregister_suse() on node "vm1" at 10.0.0.9; (result, SSH commands, warn mock, record left behind)."""
+    calls = []
+
+    def fake_ssh(host, cmd, **kwargs):
+        calls.append((host, cmd))
+        if cmd == "SUSEConnect --status":
+            return subprocess.CompletedProcess([], ssh_rc, status, "")
+        return subprocess.CompletedProcess([], rc, "", stderr)
+
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(lc, "SCC_RECORDS", Path(tmp) / "scc"), \
+            mock.patch.object(lc, "ssh_run", side_effect=fake_ssh), \
+            mock.patch.object(lc, "is_transactional", return_value=transactional), \
+            mock.patch.object(lc, "warn") as warned, mock.patch.object(lc, "die", side_effect=SystemExit(1)) as died:
+        if recorded:
+            lc.record_scc_registration("vm1")
+        try:
+            result = lc.deregister_suse("vm1", "10.0.0.9")
+        except SystemExit:
+            result = "died"
+        left = (Path(tmp) / "scc" / "vm1").exists()
+    check("deregister_suse never dies", not died.called)
+    return result, calls, warned, left
+
+
+result, calls, _w, _left = _deregister(_REGISTERED, recorded=False)
+check("deregister_suse: leaves a node this project did not register alone, such as a pay-as-you-go image",
+      result is False and calls == [])
+result, calls, _w, left = _deregister(_REGISTERED)
+check("deregister_suse: SUSEConnect -d at the node's address, and the record is gone",
+      result is True and calls == [("10.0.0.9", "SUSEConnect --status"), ("10.0.0.9", "SUSEConnect -d")] and not left)
+result, calls, _w, _left = _deregister(_REGISTERED, transactional=True)
+check("deregister_suse: a transactional system deregisters through transactional-update",
+      result is True and calls[-1][1] == "transactional-update -n register -d")
+result, calls, _w, left = _deregister(_NOT_REGISTERED)
+check("deregister_suse: a node already not registered is left alone, and its record removed",
+      result is False and [c for _h, c in calls] == ["SUSEConnect --status"] and not left)
+result, calls, warned, left = _deregister("", ssh_rc=255)
+check("deregister_suse: a node that does not answer stays registered, with a warning saying where to remove it",
+      result is False and len(calls) == 1 and "Customer Center" in warned.call_args[0][0] and not left)
+result, calls, warned, left = _deregister(_REGISTERED, rc=67, stderr="Error: no connection")
+check("deregister_suse: a failed deregistration warns with SUSEConnect's own error, and does not stop the destroy",
+      result is False and "rc=67" in warned.call_args[0][0] and "no connection" in warned.call_args[0][0] and not left)
+with tempfile.TemporaryDirectory() as tmp, mock.patch.object(lc, "SCC_RECORDS", Path(tmp) / "a" / "scc"):
+    lc.record_scc_registration("vm1")
+    check("record_scc_registration: creates its directory, readable by root only",
+          (Path(tmp) / "a" / "scc" / "vm1").exists() and (Path(tmp) / "a" / "scc").stat().st_mode & 0o077 == 0)
+
 if failures:
     print("{} check(s) failed".format(len(failures)))
     sys.exit(1)

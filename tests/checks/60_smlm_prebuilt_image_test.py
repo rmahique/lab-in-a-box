@@ -190,11 +190,18 @@ def _no_mgradm(hostname, cmd, check=True, capture=False, input_text=None):
 
 
 ism.ssh_run = _no_mgradm
+recorded = []
+ism.record_scc_registration = recorded.append
 try:
     ism._register_byos_image("smlm.lab", "R")
     check("byos without mgradm dies", False)
 except Died as e:
     check("byos without mgradm names the BYOS image", "BYOS image" in str(e))
+check("byos without mgradm records no registration", recorded == [])
+ism.ssh_run = lambda hostname, cmd, check=True, capture=False, input_text=None: FakeResult()
+ism.reboot_into_pending_snapshot = lambda hostname: None
+ism._register_byos_image("smlm.lab", "R")
+check("a registered BYOS image is recorded, so destroy_vm.py deregisters it", recorded == ["smlm.lab"])
 ism.ssh_run = _orig_ssh
 
 v = ac.Validator({"smlm": {"smlm_deployment": "podman", "scc_regcode": "R", "smlm_byos": "yes"}})

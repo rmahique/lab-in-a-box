@@ -80,6 +80,8 @@ setup_vm.add_to_dns = _rec("add_to_dns")
 setup_vm.clean_ssh_keys = _rec("clean_ssh_keys")
 setup_vm.check_ssh_conn = _rec("check_ssh_conn")
 setup_vm.register_suse = _rec("register_suse")
+recorded = []
+setup_vm.record_scc_registration = recorded.append
 reboots = []
 setup_vm.node_reboot.reboot_node = lambda vm_name, host, definition, config: order.append("reboot_node") or \
     reboots.append((vm_name, host, definition))
@@ -149,6 +151,13 @@ setup_vm.load_vm_vars = lambda definition, vm_name: {
 setup_vm.provision_vm(definition, config, defaults, "vm1")
 check("provision_vm: falls back to the lab-wide SUSE_regcode when the node sets none of its own",
       register_suse_calls[-1][1] == "LAB-WIDE-CODE" and register_suse_calls[-1][2] == "lab@x.lab")
+check("provision_vm: a node register_suse() did not register is not recorded for deregistration", recorded == [])
+setup_vm.register_suse = lambda *a, **kw: True
+setup_vm.provision_vm(definition, config, defaults, "vm1")
+check("provision_vm: a node register_suse() registered is recorded, so destroy_vm.py deregisters it",
+      recorded == ["vm1"])
+recorded.clear()
+setup_vm.register_suse = lambda *a, **kw: order.append("register_suse") or register_suse_calls.append(a)
 
 
 # ── An "existing" node must never be provisioned ────────────────────────────
@@ -172,6 +181,16 @@ setup_vm.load_vm_vars = lambda definition, vm_name: {
 setup_vm.provision_vm(definition, config, defaults, "vm1")
 check("provision_vm: config_method='' dispatches to prepare_ignition_combustion",
       "prepare_ignition_combustion" in order and "prepare_cloud_init" not in order)
+check("provision_vm: Combustion without SUSE_regcode registers nothing, so nothing is recorded", recorded == [])
+setup_vm.load_vm_vars = lambda definition, vm_name: {
+    "myip": "192.168.1.50", "mymac": "", "mydomain": "mydemo.lab",
+    "config_method": "", "VM_CPU": "2", "VM_MEM": "4096", "VM_DSK": "40",
+    "SOURCE_IMAGE": "img.qcow2", "SUSE_regcode": "LAB-WIDE-CODE",
+}
+setup_vm.provision_vm(definition, config, defaults, "vm1")
+check("provision_vm: Combustion with SUSE_regcode registers the node at its first boot, so it is recorded",
+      recorded == ["vm1"])
+recorded.clear()
 
 
 

@@ -47,6 +47,8 @@ destroy_vm.warn = _rec("warn")
 destroy_vm.backends.get_backend = _rec("get_backend", ret=_FakeBackend())
 destroy_vm.load_vm_vars = _rec("load_vm_vars", ret={"myip": "192.168.1.50", "mydomain": "mydemo.lab"})
 destroy_vm.del_from_dns = _rec("del_from_dns")
+deregistered = []
+destroy_vm.deregister_suse = lambda vm_name, host: order.append("deregister_suse") or deregistered.append((vm_name, host))
 
 destroy_vm.destroy_vm(definition, config, defaults, "vm1")
 check("destroy_vm: an 'existing' node warns and does nothing else",
@@ -55,8 +57,9 @@ check("destroy_vm: an 'existing' node warns and does nothing else",
 order.clear()
 destroy_vm.is_existing_node = lambda node_cfg: False
 destroy_vm.destroy_vm(definition, config, defaults, "vm1")
-check("destroy_vm: normal path resolves the backend, removes DNS, then deletes the VM",
-      order == ["get_backend", "load_vm_vars", "del_from_dns", "delete_vm"])
+check("destroy_vm: normal path resolves the backend, deregisters the node from SCC, removes DNS, then deletes the VM",
+      order == ["get_backend", "load_vm_vars", "deregister_suse", "del_from_dns", "delete_vm"])
+check("destroy_vm: the node is deregistered at its address", deregistered == [("vm1", "192.168.1.50")])
 
 
 # ── a cloud-backend node (empty myip in the JSON, by design) resolves its real IP

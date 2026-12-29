@@ -469,7 +469,7 @@ import k8s  # noqa: E402
 import spacecmd_common as sc  # noqa: E402
 import mgr_server as ms  # noqa: E402
 from lab_creation import (setup_helm, ssh_run, ssh_output, add_service_dns, reboot_host, reboot_into_pending_snapshot,  # noqa: E402
-                          die, log, install_packages, ensure_podman)  # noqa: E402
+                          die, log, install_packages, ensure_podman, record_scc_registration)  # noqa: E402
 from mgr_server import rotate_admin_password, ensure_salt_auto_accept, ensure_bootstrap_scripts  # noqa: E402
 
 
@@ -507,6 +507,7 @@ def _register_byos_image(hostname, regcode):
     cmd = "transactional-update --quiet register -r {}" if transactional else "SUSEConnect -r {}"
     if ssh_run(hostname, cmd.format(shlex.quote(regcode)), check=False).returncode != 0:
         die("could not register '{}' with scc_regcode".format(hostname))
+    record_scc_registration(hostname)
     if transactional:
         reboot_into_pending_snapshot(hostname)
 
@@ -602,7 +603,8 @@ def setup_smlm_podman(hostname, cfg, lab_file=None):
         _registry_login(hostname, scc_user, scc_password)
     else:
         print("- Registering the host with SCC")
-        ssh_run(hostname, "SUSEConnect -r {}".format(shlex.quote(regcode)), check=False)
+        if ssh_run(hostname, "SUSEConnect -r {}".format(shlex.quote(regcode)), check=False).returncode == 0:
+            record_scc_registration(hostname)
         # sle-module-containers must be registered before the SMLM extension. SCC rejects the SMLM module with HTTP 422
         # when the containers module is not already active. The module is free and needs no regcode. It is registered for
         # every base OS, because the dependency check runs regardless of the base OS.

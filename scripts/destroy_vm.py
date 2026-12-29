@@ -9,6 +9,9 @@
 """
 destroy_vm.py — destroy a single VM from a lab definition.
 
+A SUSE node this project registered with SUSE Customer Center is deregistered first; one that does not answer stays
+registered there, with a warning.
+
 Usage:
     destroy_vm.py <lab-file> <vm_hostname>
 """
@@ -25,7 +28,7 @@ for _candidate in ("/usr/local/lib/lab_creation", str(Path(__file__).resolve().p
 import ipalloc  # noqa: E402
 import overlay  # noqa: E402
 import primary  # noqa: E402
-from lab_creation import load_vm_vars, del_from_dns, warn, log  # noqa: E402
+from lab_creation import load_vm_vars, del_from_dns, deregister_suse, warn, log  # noqa: E402
 from targets import is_existing_node  # noqa: E402
 import backends  # noqa: E402
 
@@ -47,7 +50,8 @@ def _overlay_hub_host(config, defaults):
 
 
 def destroy_vm(definition, config, defaults, vm_name):
-    """Destroy one VM: remove its DNS entries, then delete it. Mirrors destroy_vm.sh.
+    """Destroy one VM: deregister it from SCC when this project registered it, remove its DNS entries, then delete
+    it.
 
     Resolves via get_backend(..., for_existing=True) — this acts on a VM
     that may already exist, so it must find whichever host/cluster actually
@@ -98,6 +102,9 @@ def destroy_vm(definition, config, defaults, vm_name):
             dns_vm_ip = backend.get_ip(dns_vm_name)
             if dns_vm_ip:
                 remote_dns_servers.append(dns_vm_ip)
+
+    # While the VM still exists and its name still resolves, for a node with no known address.
+    deregister_suse(vm_name, myip)
 
     if myip:
         del_from_dns(

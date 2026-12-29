@@ -37,7 +37,7 @@ from lab_creation import (  # noqa: E402
     prepare_ignition_combustion, prepare_cloud_init,
     prepare_virt_customize_for_vm, prepare_install_iso,
     add_to_dns, clean_ssh_keys, check_ssh_conn,
-    run_node_commands, register_suse, use_lab_dns,
+    run_node_commands, register_suse, record_scc_registration, use_lab_dns,
 )
 from targets import is_existing_node  # noqa: E402
 import backends  # noqa: E402
@@ -279,6 +279,9 @@ def provision_vm(definition, config, defaults, vm_name, ensure_cloud_dns=True):
             env.get("mydns", ""), env.get("myip", ""), env.get("mymask", ""), env.get("mygw", ""),
             env.get("SUSE_email", ""), env.get("SUSE_regcode", ""), env.get("SUSE_url", ""),
         )
+        if env.get("SUSE_regcode"):
+            # Combustion registers the node at its first boot; destroy_vm.py deregisters it.
+            record_scc_registration(vm_name)
     elif harv_clu and not harv_on_kvm:
         user_data = Path(lab_setup_path) / "cloud-init" / "{}_user-data".format(vm_name)
         user_data.parent.mkdir(parents=True, exist_ok=True)
@@ -410,8 +413,9 @@ def provision_vm(definition, config, defaults, vm_name, ensure_cloud_dns=True):
     # This node's own scc_regcode/scc_email (e.g. a different subscription per node) win over the single
     # lab-wide SUSE_regcode/SUSE_email in lab_creation.cfg when set; register_suse() already pipes the code
     # over stdin, never as a command-line argument or into any persisted provisioning file.
-    register_suse(ssh_target, env.get("scc_regcode") or env.get("SUSE_regcode", ""),
-                  env.get("scc_email") or env.get("SUSE_email", ""), env.get("SUSE_url", ""))
+    if register_suse(ssh_target, env.get("scc_regcode") or env.get("SUSE_regcode", ""),
+                     env.get("scc_email") or env.get("SUSE_email", ""), env.get("SUSE_url", "")):
+        record_scc_registration(vm_name)
 
     # The VM is up and reachable: run its pre_commands before anything else is done to it (setup_lab.py's Kubernetes
     # and add-on phases come after this returns). A failure is reported and does not stop the rest of the lab.

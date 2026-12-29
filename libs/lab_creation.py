@@ -1747,6 +1747,27 @@ def open_guest_port(host: str, port, proto: str = "tcp") -> None:
 # os-release IDs of the SUSE products whose package repositories come from a registration. openSUSE needs none.
 _SUSE_REGISTERED_IDS = ("sles", "sles_sap", "sl-micro", "sle-micro")
 
+# The nodes this project registered with SUSE Customer Center, one empty file per node name, kept on the automation
+# node: deregister_suse() reads it when the node is destroyed. A node registered by anyone else, such as a
+# pay-as-you-go cloud image registered by its provider, has none and is never deregistered here.
+SCC_RECORDS = Path("/var/lib/lab_creation/scc_registered")
+
+
+def record_scc_registration(vm_name: str) -> None:
+    """Note that this project registered node `vm_name` with SCC, so that deregister_suse() undoes it."""
+    SCC_RECORDS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (SCC_RECORDS / vm_name).touch()
+
+
+def _scc_base_product(host: str) -> tuple:
+    """(SSH return code, the base product `SUSEConnect --status` reports on `host`, {} when it reports none)."""
+    status = ssh_run(host, "SUSEConnect --status", check=False, capture=True)
+    try:
+        base = (json.loads(status.stdout or "[]") or [{}])[0]
+    except ValueError:
+        base = {}
+    return status.returncode, base
+
 
 def register_suse(host: str, regcode: str, email: str = "", url: str = "") -> bool:
     """
@@ -1763,11 +1784,7 @@ def register_suse(host: str, regcode: str, email: str = "", url: str = "") -> bo
     """
     if detect_os(host).get("id") not in _SUSE_REGISTERED_IDS:
         return False
-    status = ssh_run(host, "SUSEConnect --status", check=False, capture=True)
-    try:
-        base = (json.loads(status.stdout or "[]") or [{}])[0]
-    except ValueError:
-        base = {}
+    _rc, base = _scc_base_product(host)
     if base.get("status") != "Not Registered":
         return False
     if not regcode:
@@ -1790,6 +1807,43 @@ def register_suse(host: str, regcode: str, email: str = "", url: str = "") -> bo
     if transactional:
         reboot_into_pending_snapshot(host)
     return True
+
+
+def deregister_suse(vm_name: str, host: str = "") -> bool:
+    """
+    Deregister node `vm_name`, reached over SSH at `host` (its name when empty), from SCC or the registration server
+    it was registered with, when this project registered it (record_scc_registration()), so that a destroyed node
+    stops using a subscription. `SUSEConnect -d`, or `transactional-update register -d` on a transactional system.
+    Nothing is done for a node without a record, or one SUSEConnect already reports "Not Registered".
+
+    Best effort, for a node about to be deleted: warns when the node does not answer or the deregistration fails,
+    since it then stays registered in SCC, and never dies. The record is removed either way. Returns True when it
+    deregistered the node.
+    """
+    record = SCC_RECORDS / vm_name
+    if not record.exists():
+        return False
+    host = host or vm_name
+    try:
+        rc, base = _scc_base_product(host)
+        if rc == 255:
+            warn("'{}' does not answer, so it stays registered in SUSE Customer Center: remove it there".format(vm_name))
+            return False
+        if base.get("status") == "Not Registered":
+            return False
+        command = "transactional-update -n register -d" if is_transactional(host) else "SUSEConnect -d"
+        result = ssh_run(host, command, check=False, capture=True)
+        if result.returncode != 0:
+            warn("deregistering '{}' from SUSE Customer Center failed (rc={}), so it stays registered there: {}".format(
+                vm_name, result.returncode, (result.stderr or result.stdout or "").strip()[-300:]))
+            return False
+        log("- Deregistered {}{}{} from SUSE Customer Center".format(_RED, vm_name, _RESET))
+        return True
+    finally:
+        try:
+            record.unlink()
+        except FileNotFoundError:
+            pass
 
 
 # The guest's own resolver configuration, per network stack, run by use_lab_dns() with the DNS server and the lab

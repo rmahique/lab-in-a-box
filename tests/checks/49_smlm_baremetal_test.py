@@ -113,6 +113,7 @@ def run_setup_smlm_podman(cfg, transactional, already_initialized=False):
         return FakeResult(returncode=0)
 
     ism.ssh_run = fake_ssh_run
+    ism.record_scc_registration = lambda hostname: calls.append("RECORDED:{}".format(hostname))
     ism.reboot_host = _lc.reboot_host = lambda hostname, timeout=600: calls.append("REBOOT:{}".format(hostname))
     ism.time.sleep = lambda s: None
 
@@ -157,6 +158,8 @@ calls, guard_calls, active_calls, sc_calls, _inputs = run_setup_smlm_podman(cfg,
 
 check("setup_smlm_podman: registers the base product via SUSEConnect -r (no -e — not in the real docs)",
       any(c == "SUSEConnect -r REGCODE123" for c in calls))
+check("setup_smlm_podman: a successful registration is recorded, so destroy_vm.py deregisters the node",
+      calls.index("RECORDED:sol.mydemo.lab") == calls.index("SUSEConnect -r REGCODE123") + 1)
 check("setup_smlm_podman: registers the free containers module (needed as a prerequisite for every "
       "base OS, not just plain SLES) before the SMLM extension module",
       any(c == "SUSEConnect -p sle-module-containers/15.7/x86_64" for c in calls))
