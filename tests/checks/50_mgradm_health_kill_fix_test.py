@@ -237,6 +237,39 @@ check("does NOT restart uyuni-db here — it's mid-bootstrap (schema/org/admin c
       "exact corruption this same function's own pg_hba-guard logic exists to avoid",
       "systemctl restart uyuni-db.service" not in out3)
 
+# ── wait_for_server_healthy: before the post-install reboot ──────────────────
+waits, deaths = [], []
+
+
+def _fake_wait(answer):
+    def wait(host, command, timeout=0, interval=0):
+        waits.append((host, command, timeout, interval))
+        return answer
+    return wait
+
+
+def _fake_die(message):
+    deaths.append(message)
+    raise SystemExit(1)
+
+
+mgradm_common.die = _fake_die
+rec4 = _Rec(stdout_by_cmd={"State.Health.Status": "starting\n"})
+mgradm_common.ssh_run = rec4
+mgradm_common.wait_for_ssh_command = _fake_wait(True)
+mgradm_common.wait_for_server_healthy("vm1")
+check("wait_for_server_healthy: asks podman for uyuni-server's health every 60s, for up to 5 minutes",
+      waits == [("vm1", "[ \"$(podman inspect uyuni-server --format '{{.State.Health.Status}}')\" = healthy ]", 300, 60)])
+check("wait_for_server_healthy: a healthy server needs nothing else", deaths == [] and rec4.cmds == [])
+mgradm_common.wait_for_ssh_command = _fake_wait(False)
+try:
+    mgradm_common.wait_for_server_healthy("vm1")
+except SystemExit:
+    pass
+check("wait_for_server_healthy: after the timeout it stops, naming the node, the state, the wait and where to look",
+      len(deaths) == 1 and all(s in deaths[0] for s in ("'vm1'", "'starting'", "300s", "journalctl -u uyuni-server")))
+check("wait_for_server_healthy: restarts nothing", not any("restart" in c for c in rec4.cmds))
+
 if failures:
     print("{} check(s) failed".format(len(failures)))
     sys.exit(1)

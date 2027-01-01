@@ -230,7 +230,6 @@ PLUGIN = {
 
 import os
 import sys
-import time
 from pathlib import Path
 
 for _candidate in ("/usr/local/lib/lab_creation", str(Path(__file__).resolve().parent.parent / "libs")):
@@ -246,6 +245,7 @@ from lab_creation import ssh_run, reboot_host, die, install_packages  # noqa: E4
 from mgradm_common import (  # noqa: E402
     run_install_with_pg_hba_guard as _run_install_with_pg_hba_guard,
     ensure_server_container_active as _ensure_server_container_active,
+    wait_for_server_healthy,
 )
 
 
@@ -308,7 +308,7 @@ def setup_uyuni(hostname, cfg, lab_file=None):
         print("- Installing Uyuni server")
         _run_install_with_pg_hba_guard(hostname, ms.mgradm_install_cmd(
             cfg, "uyuni", admin, password, cfg.get("uyuni_email") or "admin@lab.local", cfg.get("uyuni_org") or "lab"))
-        time.sleep(60)
+        wait_for_server_healthy(hostname)
         reboot_host(hostname)
     _ensure_server_container_active(hostname)
     if cfg.get("uyuni_image_admin_pass"):

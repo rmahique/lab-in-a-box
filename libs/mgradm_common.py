@@ -14,7 +14,7 @@ for _candidate in ("/usr/local/lib/lab_creation", str(Path(__file__).resolve().p
     if Path(_candidate).is_dir() and _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
-from lab_creation import ssh_run, die, warn  # noqa: E402
+from lab_creation import ssh_run, wait_for_ssh_command, die, warn  # noqa: E402
 
 
 def run_install_with_pg_hba_guard(hostname, install_cmd, timeout=1800, poll_interval=5):
@@ -217,6 +217,22 @@ def _clean_stale_netavark_dnat_rules(hostname, container="uyuni-server"):
         ssh_run(hostname, delete_cmd, check=False)
         print("  Removed a stale netavark DNAT rule left over from a previous container "
               "instance: {}".format(delete_cmd))
+
+
+def wait_for_server_healthy(hostname: str, timeout: int = 300, interval: int = 60) -> None:
+    """
+    Wait until podman reports the uyuni-server container of `hostname` healthy, checking every `interval` seconds, so that
+    the node is not rebooted while the server is still starting. Dies when `timeout` seconds pass first, with the state
+    podman last reported. It restarts nothing: ensure_server_container_active() recovers a server after the reboot.
+    """
+    health = "podman inspect uyuni-server --format '{{.State.Health.Status}}'"
+    print("- Waiting for uyuni-server on '{}' to be healthy (up to {}s)".format(hostname, timeout))
+    if wait_for_ssh_command(hostname, '[ "$({})" = healthy ]'.format(health), timeout=timeout, interval=interval):
+        return
+    state = (ssh_run(hostname, health, check=False, capture=True).stdout or "").strip() or "unknown"
+    die("mgradm installed the server on '{}', but uyuni-server was still '{}' after {}s, so the node was not rebooted. "
+        "Check `podman ps -a` and `journalctl -u uyuni-server` there. Once it is healthy, reboot the node and run this "
+        "again: it skips the install and continues with the remaining steps".format(hostname, state, timeout))
 
 
 def ensure_server_container_active(hostname, timeout=600, poll_interval=15, max_restarts=3):

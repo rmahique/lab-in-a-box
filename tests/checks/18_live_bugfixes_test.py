@@ -753,7 +753,7 @@ check("_run_install_with_pg_hba_guard: dies if mgradm install's own exit code is
 # setup_uyuni(): the --organization value is shell-quoted as one argument.
 install_uyuni.ssh_run = FakeSSH([("podman container exists uyuni-server", FakeResult(returncode=1))])
 install_uyuni.reboot_host = lambda hostname, timeout=600: None
-install_uyuni.time.sleep = lambda s: None
+install_uyuni.wait_for_server_healthy = lambda hostname: None
 captured_install_cmd = []
 install_uyuni._run_install_with_pg_hba_guard = lambda hostname, cmd: captured_install_cmd.append(cmd)
 install_uyuni._ensure_server_container_active = lambda hostname: None
@@ -820,7 +820,6 @@ def _fake_wait_stuck_then_ok(hostname, exec_prefix, project, env, timeout=None, 
 mgr_server.sc.wait_for_content_environment = _fake_wait_stuck_then_ok
 mgr_server.sc.build_content_project = lambda *a, **kw: calls["trigger"].append(a)
 mgr_server.ssh_run = lambda *a, **kw: calls["restart"].append(a)
-install_uyuni.time.sleep = lambda s: None
 mgr_server.ensure_server_container_active = lambda hostname, **kw: None
 status = mgr_server.wait_for_clm_with_restart_retry(
     "host1", "mgrctl exec --", "proj", "build", {"message": "m"}, "dev", timeout=1800, stall_timeout=300)

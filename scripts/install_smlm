@@ -576,7 +576,7 @@ def setup_smlm_podman(hostname, cfg, lab_file=None):
       - On plain SLES 15 SP7, podman is not preinstalled. The function enables the containers module (SUSEConnect -p
         sle-module-containers/15.7/x86_64), installs podman and enables its socket. SL Micro ships podman already.
     """
-    from mgradm_common import run_install_with_pg_hba_guard, ensure_server_container_active
+    from mgradm_common import run_install_with_pg_hba_guard, ensure_server_container_active, wait_for_server_healthy
 
     admin = cfg.get("smlm_admin_user") or "admin"
     password = cfg.get("smlm_admin_pass") or "Smlm12345"
@@ -638,7 +638,7 @@ def setup_smlm_podman(hostname, cfg, lab_file=None):
     else:
         run_install_with_pg_hba_guard(hostname, ms.mgradm_install_cmd(
             cfg, "smlm", admin, password, cfg.get("smlm_email") or "admin@lab.local", cfg.get("smlm_org") or "lab"))
-        time.sleep(60)
+        wait_for_server_healthy(hostname)
         reboot_host(hostname)
     ensure_server_container_active(hostname)
     if cfg.get("smlm_image_admin_pass"):

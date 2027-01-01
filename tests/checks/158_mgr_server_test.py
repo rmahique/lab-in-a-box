@@ -2,6 +2,7 @@
 # Unit tests for libs/mgr_server.py and install_uyuni's use of it. Run from 158_mgr_server.sh.
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -42,7 +43,6 @@ def _die(msg):
 
 ms.die = _die
 iu.die = _die
-iu.time.sleep = lambda s: None
 
 # Every sc.ensure_* records its call instead of reaching a server.
 SC_CALLS = []
@@ -79,6 +79,9 @@ for _script in (ms._CHANNEL_SYNC_MONITOR_SCRIPT, ms._BOOTSTRAP_REPO_MONITOR_SCRI
 
 
 # ── install_uyuni.setup_uyuni ──────────────────────────────────────────────
+time.sleep = lambda s: None
+
+
 def run_uyuni(cfg, container_exists=False, preinstalled_ok=False):
     calls, inputs, guard = [], {}, []
 
@@ -101,6 +104,7 @@ def run_uyuni(cfg, container_exists=False, preinstalled_ok=False):
     iu.install_packages = lambda host, pkgs, reboot=True: calls.append("INSTALL " + " ".join(pkgs))
     iu.reboot_host = lambda hostname, timeout=600: calls.append("REBOOT")
     iu._run_install_with_pg_hba_guard = lambda hostname, c: guard.append(c)
+    iu.wait_for_server_healthy = lambda hostname: calls.append("HEALTHY")
     iu._ensure_server_container_active = lambda hostname: None
     del SC_CALLS[:]
     iu.setup_uyuni("uyuni.lab", cfg, lab_file="lab.json")
@@ -111,6 +115,8 @@ calls, inputs, guard = run_uyuni({"uyuni_org": "SUSE Test"})
 check("setup_uyuni: installs the tooling and runs mgradm with the shared command line",
       any(c.startswith("INSTALL mgradm") for c in calls) and len(guard) == 1
       and "--organization 'SUSE Test'" in guard[0])
+check("setup_uyuni: the server is waited for to be healthy right before the post-install reboot",
+      calls.count("HEALTHY") == 1 and calls[calls.index("HEALTHY") + 1] == "REBOOT")
 check("setup_uyuni: nothing to configure leaves spacecmd untouched", SC_CALLS == [])
 
 calls, _, guard = run_uyuni({}, container_exists=True)

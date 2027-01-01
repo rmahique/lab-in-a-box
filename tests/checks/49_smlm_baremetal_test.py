@@ -120,6 +120,7 @@ def run_setup_smlm_podman(cfg, transactional, already_initialized=False):
     guard_calls = []
     active_calls = []
     mgradm_common.run_install_with_pg_hba_guard = lambda hostname, cmd: guard_calls.append((hostname, cmd))
+    mgradm_common.wait_for_server_healthy = lambda hostname: calls.append("HEALTHY:{}".format(hostname))
     mgradm_common.ensure_server_container_active = lambda hostname: active_calls.append(hostname)
 
     sc_calls = []
@@ -176,6 +177,9 @@ check("setup_smlm_podman: transactional host uses transactional-update pkg insta
       any(c.startswith("transactional-update --quiet pkg install") and "mgradm" in c for c in calls))
 check("setup_smlm_podman: transactional host reboots into the new snapshot from inside, then after mgradm install",
       calls.count("REBOOT:sol.mydemo.lab") == 2)
+check("setup_smlm_podman: the server is waited for to be healthy right before the post-install reboot",
+      calls.count("HEALTHY:sol.mydemo.lab") == 1
+      and calls[calls.index("HEALTHY:sol.mydemo.lab") + 1] == "REBOOT:sol.mydemo.lab")
 check("setup_smlm_podman: the mgradm install runs through mgradm_common's pg_hba-guard helper",
       len(guard_calls) == 1 and guard_calls[0][0] == "sol.mydemo.lab")
 check("setup_smlm_podman: install command uses the flag-only mgradm form (no FQDN positional)",
@@ -192,7 +196,7 @@ check("setup_smlm_podman: an already-initialized server (uyuni-server container 
       "never re-attempts mgradm install", guard_calls_resume == [])
 check("setup_smlm_podman: an already-initialized server skips the post-mgradm-install reboot, and keeps only "
       "the one into the tooling's transactional-update snapshot",
-      calls_resume.count("REBOOT:sol.mydemo.lab") == 1)
+      calls_resume.count("REBOOT:sol.mydemo.lab") == 1 and "HEALTHY:sol.mydemo.lab" not in calls_resume)
 check("setup_smlm_podman: an already-initialized server still runs the health-check/recovery step",
       active_calls_resume == ["sol.mydemo.lab"])
 check("setup_smlm_podman: an already-initialized server still registers SCC/containers modules "
@@ -289,6 +293,7 @@ def _run_setup_smlm_podman_channels_never_sync(cfg):
     ism.reboot_host = _lc.reboot_host = lambda hostname, timeout=600: None
     ism.time.sleep = lambda s: None
     mgradm_common.run_install_with_pg_hba_guard = lambda hostname, cmd: None
+    mgradm_common.wait_for_server_healthy = lambda hostname: None
     mgradm_common.ensure_server_container_active = lambda hostname: None
     ism.setup_smlm_podman("sol.mydemo.lab", cfg)
 

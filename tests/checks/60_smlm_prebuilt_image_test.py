@@ -75,6 +75,7 @@ def run(cfg, container_exists, present_channels=""):
     ism.time.sleep = lambda s: None
     guard = []
     mgradm_common.run_install_with_pg_hba_guard = lambda hostname, cmd: guard.append(cmd)
+    mgradm_common.wait_for_server_healthy = lambda hostname: None
     mgradm_common.ensure_server_container_active = lambda hostname: None
     sc_calls = []
     for name in dir(ism.sc):
