@@ -3,7 +3,7 @@
 <ul>
 <li><strong>One file, one command.</strong> Describe VMs, Kubernetes clusters (RKE2 or K3s) and add-ons declaratively. <code>setup_lab.py</code> builds them in dependency order, without you running <code>virt-install</code> or Ansible by hand.</li>
 <li><strong>Home lab or cloud, same definition.</strong> Lab VMs run on KVM hosts you own, on Harvester HCI, or on AWS, Google Cloud, Alibaba Cloud, Hetzner, Scaleway, UpCloud, OVHcloud or Exoscale. Labs can span several KVM hosts, and a single lab can mix clouds and sites through a <a href="#cross-cloud-wireguard-overlay">cross-cloud WireGuard overlay</a>.</li>
-<li><strong><span data-addon-count>115</span> ready-made add-ons.</strong> Rancher, Longhorn, NeuVector, Harbor, Keycloak, Jenkins, Argo CD, Fleet, SUSE Multi-Linux Manager/Uyuni, Nextcloud and more, plus intentionally vulnerable demo apps for security training.</li>
+<li><strong><span data-addon-count>116</span> ready-made add-ons.</strong> Rancher, Longhorn, NeuVector, Harbor, Keycloak, Jenkins, Argo CD, Fleet, SUSE Multi-Linux Manager/Uyuni, Nextcloud and more, plus intentionally vulnerable demo apps for security training.</li>
 <li><strong>A web UI that follows the code.</strong> <a href="#web-ui-lab-builder">lab-builder</a> renders each form from the add-on's own schema, so a new field in a script shows up in the UI with no front-end change.</li>
 <li><strong>Pluggable provisioning.</strong> Ignition and Combustion for SLE Micro, cloud-init for openSUSE and Ubuntu, <code>virt-customize</code> for legacy images, or a scripted install from an installer ISO (AutoYaST, Kickstart, Preseed or AutoInstall).</li>
 <li><strong>Credentials kept out of the lab file.</strong> Cloud and service credentials can live in per-account encrypted files (Argon2id key derivation, then AES-256-GCM and ChaCha20-Poly1305 in cascade).</li>
@@ -1501,6 +1501,10 @@ build_man_pages.py --installed      # write them again after an upgrade
 <tr>
 <td><a href="https://freenet.org/"><code>freenet</code></a></td>
 <td>Freenet peer, on a network of apps and sites with no servers behind them, as a podman container on a node. A personal node by default, or with <code>freenet_users: "many"</code> a shared one over HTTPS, where each visitor has private data, as on web.freenet.org. It joins the public network unless <code>freenet_network</code> is <code>"isolated"</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/BaaRai/ARTEX"><code>artex</code></a></td>
+<td>ARTEX: AI agents that run penetration tests, each task in a sandbox of its own, for systems you are authorized to test. On a kcluster from its own Helm chart, or as podman containers on a node set aside for it, which needs <code>artex_podman_unisolated: "true"</code></td>
 </tr>
 <tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>

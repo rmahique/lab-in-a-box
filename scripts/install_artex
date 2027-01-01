@@ -1,0 +1,625 @@
+#!/usr/bin/env python3.11
+# Part of lab-in-a-box, it will install ARTEX (penetration testing by AI agents, each task in a sandbox of its own)
+# Author/s: Raul Mahiques
+# License: GPLv3
+#
+# Schema version: 1.0
+#
+# JSON section: "artex" — ARTEX penetration testing platform, on a kcluster or as podman containers on a node
+#   artex_deployment         : [OPTIONAL] how it is installed. Unset follows where the lab places it: "kubernetes" when
+#                              a kcluster lists "artex" in its addons[], "podman" when only a node does (options:
+#                              podman, kubernetes)
+#   artex_version            : [OPTIONAL] ARTEX release to run, such as 0.7.3. Unset, the newest one. Releases before
+#                              0.7.3 are not supported
+#   artex_registry           : [OPTIONAL] where the ARTEX images are pulled from (default: ghcr.io/baarai)
+#   artex_llm_provider       : [OPTIONAL] model provider ARTEX starts with. Unset, it is chosen in the console
+#                              (options: anthropic, openai, openai-responses, ollama)
+#   artex_llm_model          : [OPTIONAL] model of that provider. Unset, ARTEX's own default for it
+#   artex_llm_base_url       : [OPTIONAL] URL of that provider's API, for a gateway or a model server of your own, such
+#                              as http://ws1.mydemo.lab:11434/v1. Needed with artex_llm_provider "ollama"
+#   artex_llm_proxy          : [OPTIONAL] proxy ARTEX reaches the model provider through (http, https or socks5 URL)
+#   anthropic_api_key        : (credential: anthropic, secret) [OPTIONAL] Anthropic API key, for artex_llm_provider
+#                              "anthropic"
+#   anthropic_account        : [OPTIONAL] name of the Anthropic credential file to take anthropic_api_key from, when
+#                              the store has more than one
+#   openai_api_key           : (credential: openai, secret) [OPTIONAL] OpenAI API key, for artex_llm_provider "openai"
+#                              and "openai-responses"
+#   openai_account           : [OPTIONAL] name of the OpenAI credential file to take openai_api_key from, when the
+#                              store has more than one
+#   artex_task_budget_tokens : [OPTIONAL] model tokens one task may use. Unset, ARTEX's own limit
+#   artex_task_budget_turns  : [OPTIONAL] model turns one task may take. Unset, ARTEX's own limit
+#   artex_task_budget_usd    : [OPTIONAL] US dollars one task may cost. Unset, ARTEX's own limit
+#   artex_worker_memory      : [OPTIONAL] memory in MiB of the container each task runs its commands in (default: 2048)
+#   artex_landlock           : [OPTIONAL] file access policy inside that container. "enforce" warns and goes on where
+#                              the kernel lacks it, "required" refuses to run there (options: enforce, required, off)
+#                              (default: enforce)
+#   artex_env                : a dict of further environment variables for the ARTEX panel, for the settings of its
+#                              .env.example that have no field here. In kubernetes mode they must not be secrets
+#   artex_ns                 : [OPTIONAL] namespace, in kubernetes mode, which ARTEX must have to itself (default:
+#                              artex)
+#   artex_shorthn            : [OPTIONAL] hostname prefix of the ingress (default: artex)
+#   artex_ingress_class      : [OPTIONAL] ingressClassName of the ingress. Unset takes the kcluster's own ingress
+#                              controller; "none" leaves the class off the ingress entirely
+#   artex_cluster_cidrs      : [OPTIONAL] comma-separated pod and service networks of the kcluster, which no task can
+#                              reach. The nodes' own addresses are added. The default is that of RKE2 and K3s (default:
+#                              10.42.0.0/16,10.43.0.0/16)
+#   artex_data_size          : [OPTIONAL] size of the volume holding ARTEX's data, in kubernetes mode (default: 10Gi)
+#   artex_sandbox_size       : [OPTIONAL] size of the volume holding the tasks' files, in kubernetes mode (default:
+#                              20Gi)
+#   artex_db_size            : [OPTIONAL] size of the database's volume, in kubernetes mode (default: 10Gi)
+#   artex_storage_class      : [OPTIONAL] StorageClass of those volumes. Unset, the kcluster's default
+#   artex_runtime_class      : [OPTIONAL] RuntimeClass the tasks' pods run under, such as gvisor or kata, in kubernetes
+#                              mode
+#   artex_chart_values       : a dict of further values of the ARTEX chart, merged over the ones this add-on sets, in
+#                              kubernetes mode
+#   artex_podman_unisolated  : [OPTIONAL] must be "true" in podman mode, where the commands of a task can reach the
+#                              services of the node itself (options: true, false) (default: false)
+#   artex_access             : [OPTIONAL] where the console answers, in podman mode: "lan" on every address of the
+#                              node, "local" on the node itself only (options: lan, local) (default: lan)
+#   artex_port               : [OPTIONAL] host port of the console, in podman mode (default: 8787)
+#   artex_data_dir           : [OPTIONAL] host directory holding the database, keys and task files, in podman mode, so
+#                              new containers keep them (default: /var/lib/artex)
+#   artex_postgres_image     : [OPTIONAL] database image, in podman mode (default:
+#                              docker.io/library/postgres:16-alpine)
+#
+# ARTEX attacks the targets a task names. Use it only on systems you are authorized to test.
+#
+# Kubernetes mode is ARTEX's own Helm chart on the first server node's kcluster, at
+# http://<artex_shorthn>.<kcluster>.<domain>, whose hostname is registered in DNS. It needs Kubernetes 1.31 or later and
+# a network plugin that enforces NetworkPolicy. Each task runs in pods of its own, which cannot reach the kcluster or
+# its nodes: the targets are other machines. A kcluster with clu_type "vanilla" needs clu_cni "calico", since flannel
+# enforces no NetworkPolicy, and its own networks in artex_cluster_cidrs.
+#
+# In podman mode ARTEX runs on every node that lists "artex" in its own addons[], at http://<node>:<artex_port>. Its
+# runner starts each task's containers through the node's podman socket, so whoever controls ARTEX controls that node.
+# ARTEX blocks a task from the host it runs on with a Docker setting that podman ignores, and refuses podman unless
+# artex_podman_unisolated accepts it. Give it a node with nothing else on it, or use kubernetes mode.
+#
+# The console asks for a one-time setup token on the first visit, to choose its password. This add-on keeps the token
+# with the lab's secrets.
+#
+# Back up the database before running this again with a newer ARTEX: an older one does not start on it afterwards.
+
+__version__ = "__LABVERSION__"
+
+PLUGIN = {
+    "name": "artex",
+    # kubernetes mode is ARTEX's Helm chart behind an ingress, podman mode its containers on a node.
+    "targets": ["vm", "baremetal"],
+    "layers": ["kubernetes", "standalone-container"],
+    "requires_kubernetes": None,
+    # The database, the keys and the tasks' files live on PersistentVolumeClaims, and browsers come through an ingress.
+    "requires_cluster": ["storageclass", "ingress"],
+    "aux_services": [],
+    "check": True,
+}
+
+import base64
+import ipaddress
+import json
+import re
+import secrets
+import shlex
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+for _candidate in ("/usr/local/lib/lab_creation", str(Path(__file__).resolve().parent.parent / "libs")):
+    if Path(_candidate).is_dir() and _candidate not in sys.path:
+        sys.path.insert(0, _candidate)
+
+import addon_common as ac  # noqa: E402
+import apps  # noqa: E402
+import k8s  # noqa: E402
+import lab_secrets  # noqa: E402
+import placement  # noqa: E402
+import podman_service as ps  # noqa: E402
+import primary  # noqa: E402
+from lab_creation import die, ensure_podman, setup_helm, ssh_output, ssh_run, wait_for_ssh_command  # noqa: E402
+
+REPOSITORY = "https://github.com/BaaRai/ARTEX"
+# Where the chart is in a release's source archive.
+CHART_PATH = "deploy/helm/artex"
+DEFAULT_REGISTRY = "ghcr.io/baarai"
+DEFAULT_NS = "artex"
+DEFAULT_SHORTHN = "artex"
+DEFAULT_CLUSTER_CIDRS = "10.42.0.0/16,10.43.0.0/16"
+DEFAULT_DATA_SIZE = "10Gi"
+DEFAULT_SANDBOX_SIZE = "20Gi"
+DEFAULT_DB_SIZE = "10Gi"
+DEFAULT_WORKER_MEMORY = 2048
+DEFAULT_PORT = 8787
+DEFAULT_DATA_DIR = "/var/lib/artex"
+DEFAULT_POSTGRES_IMAGE = "docker.io/library/postgres:16-alpine"
+
+# artex_llm_provider, and the credential each one needs: its kind and its field.
+PROVIDERS = {
+    "anthropic": ("anthropic", "anthropic_api_key"),
+    "openai": ("openai", "openai_api_key"),
+    "openai-responses": ("openai", "openai_api_key"),
+    "ollama": None,
+}
+# A field and the panel's environment variable it sets.
+PANEL_SETTINGS = (
+    ("artex_llm_provider", "ARTEX_LLM_PROVIDER"),
+    ("artex_llm_model", "ARTEX_LLM_MODEL"),
+    ("artex_llm_base_url", "ARTEX_LLM_BASE_URL"),
+    ("artex_llm_proxy", "ARTEX_LLM_PROXY"),
+    ("artex_task_budget_tokens", "ARTEX_TASK_BUDGET_TOKENS"),
+    ("artex_task_budget_turns", "ARTEX_TASK_BUDGET_TURNS"),
+    ("artex_task_budget_usd", "ARTEX_TASK_BUDGET_USD"),
+)
+API_KEYS = (("anthropic_api_key", "ANTHROPIC_API_KEY"), ("openai_api_key", "OPENAI_API_KEY"))
+CHOICES = {
+    "artex_llm_provider": tuple(PROVIDERS),
+    "artex_landlock": ("enforce", "required", "off"),
+    "artex_access": ("lan", "local"),
+}
+
+RELEASE = "artex"
+SECRET = "artex-secrets"
+PANEL_DEPLOYMENT = "artex-panel"
+DB_PASSWORD = "POSTGRES_PASSWORD"
+RUNNER_TOKEN = "ARTEX_RUNNER_TOKEN"
+# The chart takes at most this many networks in each of its lists.
+MAX_CIDRS = 8
+
+PANEL = "artex"
+RUNNER = "artex-runner"
+DATABASE = "artex-postgres"
+# The console's port in the panel's container, and the one it records a task's traffic on.
+PANEL_PORT = 8787
+CAPTURE_PORT = 8788
+# The networks of podman mode. The runner creates one more for each task.
+NETWORK = "artex"
+RUNNER_NETWORK = "artex-runner"
+EGRESS_NETWORK = "artex-egress"
+CAPTURE_NETWORK = "artex-capture"
+INTERNAL_NETWORKS = (RUNNER_NETWORK, CAPTURE_NETWORK)
+# Root-only on the node: the secrets podman hands to each container.
+ENV_DIR = "/etc/artex"
+PODMAN_SOCKET = "/run/podman/podman.sock"
+ENGINE_SOCKET = "/var/run/docker.sock"
+START_WAIT = 300
+
+_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def text(cfg: dict, field: str, default: str = "") -> str:
+    """`field` as the lab wrote it, without surrounding spaces; `default` when it is unset."""
+    value = cfg.get(field)
+    return default if value is None or value == "" else str(value).strip()
+
+
+def provider(cfg: dict) -> str:
+    """artex_llm_provider, "" when the lab leaves it to the console."""
+    return text(cfg, "artex_llm_provider").lower()
+
+
+def images(cfg: dict, version: str) -> dict:
+    """The four ARTEX images of release `version`, by what each is."""
+    registry = text(cfg, "artex_registry", DEFAULT_REGISTRY)
+    return {name: "{}/{}:{}".format(registry, repository, version) for name, repository in (
+        ("panel", "artex"), ("runner", "artex-runner"), ("worker", "artex-worker"), ("proxy", "artex-egress-proxy"))}
+
+
+def panel_env(cfg: dict) -> dict:
+    """The panel's settings the lab gives, none of them secret. artex_env is not in it."""
+    env = {variable: text(cfg, field) for field, variable in PANEL_SETTINGS if text(cfg, field)}
+    endpoint = urlsplit(text(cfg, "artex_llm_base_url"))
+    if endpoint.hostname:
+        # The console refuses a model server on a private address it is not told about.
+        env["ARTEX_LLM_PRIVATE_ENDPOINTS"] = "{}:{}".format(
+            endpoint.hostname, endpoint.port or (443 if endpoint.scheme == "https" else 80))
+    return env
+
+
+def extra_env(cfg: dict) -> dict:
+    """artex_env, its values as text."""
+    return {str(name): str(value) for name, value in (cfg.get("artex_env") or {}).items()}
+
+
+def with_api_key(cfg: dict) -> dict:
+    """`cfg` with the key of its model provider, from the lab or from the credential store."""
+    needed = PROVIDERS.get(provider(cfg))
+    return ac.with_credential(cfg, needed[0], (needed[1],)) if needed else cfg
+
+
+def api_keys(cfg: dict) -> dict:
+    """The model providers' keys in `cfg`, by the name the panel reads each under."""
+    return {variable: ac.given(text(cfg, field)) for field, variable in API_KEYS if ac.given(text(cfg, field))}
+
+
+# ── validation ───────────────────────────────────────────────────────────────
+
+def problems(cfg: dict, mode: str) -> list:
+    """What is wrong with the section `cfg` for `mode`, one sentence each; [] when it can be installed."""
+    found = ["{} '{}' is invalid: use one of: {}".format(field, text(cfg, field), ", ".join(accepted))
+             for field, accepted in CHOICES.items() if text(cfg, field) and text(cfg, field).lower() not in accepted]
+    if text(cfg, "artex_version") and not _VERSION.match(text(cfg, "artex_version")):
+        found.append("artex_version '{}' must be a release number such as 0.7.3".format(text(cfg, "artex_version")))
+    if text(cfg, "artex_worker_memory") and not text(cfg, "artex_worker_memory").isdigit():
+        found.append("artex_worker_memory '{}' must be a number of MiB".format(text(cfg, "artex_worker_memory")))
+    if provider(cfg) == "ollama" and not text(cfg, "artex_llm_base_url"):
+        found.append("artex_llm_provider 'ollama' needs artex_llm_base_url")
+    found += ["{} must be an object".format(field) for field in ("artex_env", "artex_chart_values")
+              if cfg.get(field) and not isinstance(cfg[field], dict)]
+    if isinstance(cfg.get("artex_env"), dict):
+        found += ["artex_env '{}' is not the name of an environment variable".format(name)
+                  for name in cfg["artex_env"] if not _ENV_NAME.match(str(name))]
+    try:
+        cluster_ranges(cfg)
+    except ValueError as error:
+        found.append("artex_cluster_cidrs: {}".format(error))
+    if mode == placement.PODMAN and text(cfg, "artex_podman_unisolated").lower() != "true":
+        found.append("podman mode needs artex_podman_unisolated 'true': there a task's commands can reach the "
+                     "services of the node itself. Kubernetes mode keeps them apart")
+    return found
+
+
+def require_valid(cfg: dict, mode: str) -> None:
+    """Stop the run when `cfg` has problems()."""
+    found = problems(cfg, mode)
+    if found:
+        die("artex: {}".format("; ".join(found)))
+
+
+# ── both modes ───────────────────────────────────────────────────────────────
+
+def release_version(hostname: str, cfg: dict) -> str:
+    """The ARTEX release to install: the lab's, else the newest one published, as `hostname` sees it."""
+    if text(cfg, "artex_version"):
+        return text(cfg, "artex_version")
+    newest = ssh_output(hostname, "curl -fsSLI -o /dev/null -w '%{{url_effective}}' {}/releases/latest".format(
+        REPOSITORY)).strip().rsplit("/", 1)[-1].lstrip("v")
+    if not _VERSION.match(newest):
+        die("artex: {} could not read the newest ARTEX release from {}: set artex_version".format(hostname, REPOSITORY))
+    return newest
+
+
+def report_setup_token(url: str, status: str, log: str) -> None:
+    """
+    Keep the one-time setup token of the console at `url` with the lab's secrets, unless its password is already
+    chosen. `status` is the panel's answer on /api/auth/status, `log` what it printed when it started.
+    """
+    try:
+        if json.loads(status)["initialized"]:
+            return
+    except (ValueError, KeyError, TypeError):
+        pass
+    tokens = re.findall(r"Setup token for the /setup page:\s*(\S+)", log)
+    if tokens:
+        lab_secrets.report("artex setup token ({}/setup)".format(url), tokens[-1])
+        print("The first visit asks for the setup token, which is with the lab's secrets, and for a new password")
+
+
+# ── kubernetes mode ──────────────────────────────────────────────────────────
+
+def cluster_ranges(cfg: dict) -> list:
+    """The networks of artex_cluster_cidrs. ValueError names the one that is not a network."""
+    return [ipaddress.ip_network(entry.strip())
+            for entry in text(cfg, "artex_cluster_cidrs", DEFAULT_CLUSTER_CIDRS).split(",") if entry.strip()]
+
+
+def _items(hostname: str, arguments: str) -> list:
+    """The objects `kubectl get <arguments>` lists on the kcluster of `hostname`."""
+    return json.loads(ssh_output(hostname, "kubectl get {} -o json".format(arguments)) or "{}").get("items", [])
+
+
+def kcluster_networks(hostname: str, cfg: dict) -> tuple:
+    """
+    (networks no task may reach, addresses of the API server) of the kcluster of `hostname`, as the chart takes them.
+    Stops the run when artex_cluster_cidrs leaves out a pod network or the API server's Service.
+    """
+    ranges = cluster_ranges(cfg)
+    nodes = _items(hostname, "nodes")
+    services = [item for item in _items(hostname, "services -n default") if item["metadata"]["name"] == "kubernetes"]
+    slices = _items(hostname, "endpointslices -n default -l kubernetes.io/service-name=kubernetes")
+    pods = [ipaddress.ip_network(cidr) for node in nodes for cidr in node["spec"].get("podCIDRs") or []]
+    service_ips = [ipaddress.ip_network(service["spec"]["clusterIP"]) for service in services]
+    missing = [str(net) for net in pods + service_ips if not _covered(net, ranges)]
+    if missing or not service_ips:
+        die("artex: artex_cluster_cidrs ({}) does not cover the kcluster's own networks{}: set it to its pod and "
+            "service networks".format(", ".join(map(str, ranges)), ": " + ", ".join(missing) if missing else ""))
+    addresses = [ipaddress.ip_network(entry["address"]) for node in nodes for entry in node["status"]["addresses"]
+                 if entry["type"] == "InternalIP"]
+    endpoints = [ipaddress.ip_network(address) for piece in slices for endpoint in piece.get("endpoints") or []
+                 for address in endpoint["addresses"]]
+    denied = ranges + [net for net in addresses if not _covered(net, ranges)]
+    if len(denied) > MAX_CIDRS:
+        die("artex: the chart takes {} networks at most, and this kcluster has {} with its nodes' addresses: add the "
+            "nodes' network to artex_cluster_cidrs".format(MAX_CIDRS, len(denied)))
+    return [str(net) for net in denied], sorted({str(net) for net in service_ips + endpoints})
+
+
+def _covered(net, ranges: list) -> bool:
+    """Whether `net` lies within one of `ranges`."""
+    return any(net.version == wide.version and net.subnet_of(wide) for wide in ranges)
+
+
+def merged(values: dict, extra: dict) -> dict:
+    """`values` with `extra` over it, an object within an object being merged rather than replaced."""
+    result = dict(values)
+    for key, value in extra.items():
+        both = isinstance(value, dict) and isinstance(result.get(key), dict)
+        result[key] = merged(result[key], value) if both else value
+    return result
+
+
+def chart_values(cfg: dict, version: str, host: str, networks: tuple, ingress_class: str = "") -> dict:
+    """The values the chart is installed with. `networks` is what kcluster_networks() returns."""
+    registry = text(cfg, "artex_registry", DEFAULT_REGISTRY)
+    storage_class = text(cfg, "artex_storage_class")
+    policy = {"apiServerCIDRs": networks[1]}
+    model_server = (urlsplit(text(cfg, "artex_llm_base_url")).hostname or "").split(".")
+    if len(model_server) >= 3 and model_server[2] == "svc":
+        # A model server of the kcluster itself, which the panel cannot reach otherwise.
+        policy["panelEgressTo"] = [{"namespaceSelector": {
+            "matchLabels": {"kubernetes.io/metadata.name": model_server[1]}}}]
+    values = {
+        "images": {"tag": version,
+                   "artex": {"repository": registry + "/artex"},
+                   "runner": {"repository": registry + "/artex-runner"},
+                   "worker": {"repository": registry + "/artex-worker"},
+                   "egressProxy": {"repository": registry + "/artex-egress-proxy"}},
+        "existingSecret": SECRET,
+        "panel": {"env": dict(panel_env(cfg), **extra_env(cfg))},
+        "sandbox": {
+            "clusterCIDRs": networks[0],
+            "runtimeClassName": text(cfg, "artex_runtime_class"),
+            "landlock": text(cfg, "artex_landlock", "enforce").lower(),
+            # The first task also waits for its images to be pulled.
+            "podReadyTimeout": "10m",
+            "worker": {"memoryLimit": "{}Mi".format(text(cfg, "artex_worker_memory", str(DEFAULT_WORKER_MEMORY)))},
+        },
+        "persistence": {
+            "data": {"size": text(cfg, "artex_data_size", DEFAULT_DATA_SIZE), "storageClass": storage_class},
+            "keys": {"storageClass": storage_class},
+            "sandbox": {"size": text(cfg, "artex_sandbox_size", DEFAULT_SANDBOX_SIZE), "storageClass": storage_class},
+        },
+        "postgres": {"storage": {"size": text(cfg, "artex_db_size", DEFAULT_DB_SIZE), "storageClass": storage_class}},
+        "networkPolicy": policy,
+        "ingress": {"enabled": True, "host": host, "className": ingress_class},
+    }
+    return merged(values, cfg.get("artex_chart_values") or {})
+
+
+def helm_command(version: str, ns: str) -> str:
+    """
+    The idempotent command that installs the chart of release `version` from its source archive, with the values on
+    stdin. A failed run is rolled back, since the chart's admission policies come last; Helm 4 renamed that option.
+    """
+    return ("set -e -o pipefail; chart=$(mktemp -d); trap 'rm -rf \"$chart\"' EXIT; "
+            "curl -fsSL {archive} | tar xz -C \"$chart\" --strip-components=1; "
+            "rollback=--atomic; if helm upgrade --help | grep -q -e --rollback-on-failure; "
+            "then rollback=--rollback-on-failure; fi; "
+            "helm upgrade --install {release} \"$chart/{path}\" --namespace {ns} $rollback --timeout 15m -f -").format(
+                archive=shlex.quote("{}/archive/refs/tags/v{}.tar.gz".format(REPOSITORY, version)), release=RELEASE,
+                path=CHART_PATH, ns=shlex.quote(ns))
+
+
+def deployed_secret(hostname: str, ns: str) -> dict:
+    """What the Secret of an earlier run holds on the kcluster, {} when there is none."""
+    found = ssh_run(hostname, "kubectl -n {} get secret {} -o json 2>/dev/null".format(shlex.quote(ns), SECRET),
+                    check=False, capture=True).stdout or ""
+    try:
+        return {name: base64.b64decode(value).decode() for name, value in json.loads(found)["data"].items()}
+    except (ValueError, KeyError, TypeError):
+        return {}
+
+
+def secret_values(cfg: dict, earlier: dict) -> dict:
+    """The secrets of an installation: the lab's keys, and the generated ones, kept from `earlier` when it has them."""
+    return dict({DB_PASSWORD: earlier.get(DB_PASSWORD) or secrets.token_hex(24),
+                 RUNNER_TOKEN: earlier.get(RUNNER_TOKEN) or secrets.token_hex(32)}, **api_keys(cfg))
+
+
+def setup_artex(hostname: str, clu_name: str, mydomain: str, cfg: dict, ingress_class: str = "") -> str:
+    """Install ARTEX on the kcluster `hostname` belongs to, and return the hostname its ingress answers for."""
+    require_valid(cfg, placement.KUBERNETES)
+    ns = ac.require_k8s_name(cfg, "artex_ns", DEFAULT_NS)
+    host = ".".join(p for p in (text(cfg, "artex_shorthn", DEFAULT_SHORTHN), clu_name, mydomain) if p)
+    version = release_version(hostname, cfg)
+    networks = kcluster_networks(hostname, cfg)
+    ssh_run(hostname, ac.namespace_command(ns))
+    earlier = deployed_secret(hostname, ns)
+    values = secret_values(cfg, earlier)
+    ssh_run(hostname, "kubectl apply -f -", input_text=json.dumps({
+        "apiVersion": "v1", "kind": "Secret", "metadata": {"name": SECRET, "namespace": ns},
+        "data": {name: base64.b64encode(value.encode()).decode() for name, value in values.items()}}))
+    print("- Installing ARTEX {} in namespace {}, behind {}".format(version, ns, host))
+    ssh_run(hostname, helm_command(version, ns),
+            input_text=json.dumps(chart_values(cfg, version, host, networks, ingress_class)))
+    if earlier and earlier != values:
+        # Pods read the Secret only when they start.
+        ssh_run(hostname, "kubectl -n {ns} rollout restart deployment/{d} && "
+                          "kubectl -n {ns} rollout status deployment/{d} --timeout=10m".format(
+                              ns=shlex.quote(ns), d=PANEL_DEPLOYMENT))
+    url = "http://{}".format(host)
+    print("ARTEX {} installed at {}".format(version, url))
+    report_setup_token(
+        url, ssh_output(hostname, "kubectl get --raw /api/v1/namespaces/{}/services/{}:{}/proxy/api/auth/status".format(
+            ns, PANEL_DEPLOYMENT, PANEL_PORT)),
+        ssh_output(hostname, "kubectl -n {} logs deployment/{} -c artex | grep 'Setup token'".format(
+            ns, PANEL_DEPLOYMENT)))
+    return host
+
+
+# ── podman mode ──────────────────────────────────────────────────────────────
+
+def env_file(container: str) -> str:
+    """Where the secrets of `container` are on the node."""
+    return "{}/{}.env".format(ENV_DIR, container)
+
+
+def setup_database(hostname: str, cfg: dict, data_dir: str, password: str) -> None:
+    """Run ARTEX's PostgreSQL on `hostname`, and wait until it accepts connections."""
+    ps.write_env_file(hostname, env_file(DATABASE), {DB_PASSWORD: password})
+    ps.deploy(hostname, DATABASE, text(cfg, "artex_postgres_image", DEFAULT_POSTGRES_IMAGE),
+              description="Database of ARTEX (lab-in-a-box)", env={"POSTGRES_USER": PANEL, "POSTGRES_DB": PANEL},
+              env_file=env_file(DATABASE), volumes=["{}/postgres:/var/lib/postgresql/data:Z".format(data_dir)],
+              options=["--network {}".format(NETWORK)])
+    # The image first starts a server on its socket alone, to create the database: only the final one answers on TCP.
+    if not wait_for_ssh_command(hostname, "podman exec {} pg_isready -h 127.0.0.1 -U {}".format(DATABASE, PANEL),
+                                timeout=START_WAIT):
+        die("artex: its database on {} did not start within {} seconds: see podman logs {}".format(
+            hostname, START_WAIT, DATABASE))
+
+
+def setup_runner(hostname: str, cfg: dict, data_dir: str, image: dict, token: str) -> None:
+    """Run ARTEX's runner on `hostname`, which starts the containers of each task through the node's podman."""
+    for name in ("worker", "proxy"):
+        ssh_run(hostname, "podman pull {}".format(shlex.quote(image[name])))
+    ssh_run(hostname, "systemctl enable --now podman.socket")
+    ps.write_env_file(hostname, env_file(RUNNER), {RUNNER_TOKEN: token})
+    ps.deploy(hostname, RUNNER, image["runner"], description="Task runner of ARTEX (lab-in-a-box)",
+              env={
+                  "DOCKER_SOCK": ENGINE_SOCKET,
+                  "ARTEX_WORKER_IMAGE": image["worker"],
+                  "ARTEX_EGRESS_PROXY_IMAGE": image["proxy"],
+                  "ARTEX_WORKSPACE_ROOT": "/app/data/tasks",
+                  "ARTEX_HOST_WORKSPACE_ROOT": data_dir + "/data/tasks",
+                  "ARTEX_AUDIT_ROOT": "/app/data/egress-audit",
+                  "ARTEX_HOST_AUDIT_ROOT": data_dir + "/data/egress-audit",
+                  "ARTEX_HOST_KEYS_ROOT": data_dir + "/keys",
+                  "ARTEX_EGRESS_NET": EGRESS_NETWORK,
+                  "ARTEX_CAPTURE_NET": CAPTURE_NETWORK,
+                  "ARTEX_CAPTURE_UPSTREAM": "{}:{}".format(PANEL, CAPTURE_PORT),
+                  "ARTEX_LANDLOCK": text(cfg, "artex_landlock", "enforce").lower(),
+                  "ARTEX_WORKER_MEMORY_MIB": text(cfg, "artex_worker_memory", str(DEFAULT_WORKER_MEMORY)),
+                  "ARTEX_ALLOW_UNISOLATED_PODMAN_BRIDGE": "1",
+              },
+              env_file=env_file(RUNNER),
+              volumes=["{}:{}".format(PODMAN_SOCKET, ENGINE_SOCKET), "{}/data/tasks:/app/data/tasks:z".format(data_dir),
+                       "{}/data/egress-audit:/app/data/egress-audit:z".format(data_dir)],
+              # The podman socket is root's, and SELinux keeps a confined container away from it.
+              options=["--network {}".format(RUNNER_NETWORK), "--security-opt label=disable",
+                       "--security-opt no-new-privileges", "--cap-drop ALL", "--cap-add CHOWN"])
+    health = 'curl -fsS -H "Authorization: Bearer ${}" http://127.0.0.1:8789/v1/health'.format(RUNNER_TOKEN)
+    if not wait_for_ssh_command(hostname, "podman exec {} sh -c {}".format(RUNNER, shlex.quote(health)),
+                                timeout=START_WAIT):
+        die("artex: its runner on {} did not answer within {} seconds: see podman logs {}".format(
+            hostname, START_WAIT, RUNNER))
+
+
+def setup_artex_podman(hostname: str, cfg: dict) -> str:
+    """Run ARTEX as podman containers on `hostname` from the section `cfg`; returns its URL."""
+    require_valid(cfg, placement.PODMAN)
+    port = text(cfg, "artex_port", str(DEFAULT_PORT))
+    data_dir = text(cfg, "artex_data_dir", DEFAULT_DATA_DIR)
+    local = text(cfg, "artex_access", "lan").lower() == "local"
+    version = release_version(hostname, cfg)
+    image = images(cfg, version)
+    ensure_podman(hostname)
+    for network in (NETWORK, EGRESS_NETWORK) + INTERNAL_NETWORKS:
+        ssh_run(hostname, "podman network exists {n} || podman network create {o}{n}".format(
+            n=network, o="--internal " if network in INTERNAL_NETWORKS else ""))
+    ssh_run(hostname, "mkdir -p {}".format(" ".join(shlex.quote("{}/{}".format(data_dir, name)) for name in (
+        "postgres", "keys", "data/tasks", "data/egress-audit"))))
+
+    values = secret_values(cfg, {
+        DB_PASSWORD: ps.env_value(hostname, env_file(DATABASE), DB_PASSWORD),
+        RUNNER_TOKEN: ps.env_value(hostname, env_file(RUNNER), RUNNER_TOKEN)})
+    setup_database(hostname, cfg, data_dir, values[DB_PASSWORD])
+    setup_runner(hostname, cfg, data_dir, image, values[RUNNER_TOKEN])
+    ps.write_env_file(hostname, env_file(PANEL), dict(
+        extra_env(cfg), ARTEX_PG_PASSWORD=values[DB_PASSWORD],
+        **{name: value for name, value in values.items() if name != DB_PASSWORD}))
+    ps.deploy(hostname, PANEL, image["panel"], description="ARTEX penetration testing platform (lab-in-a-box)",
+              ports=["{}{}:{}".format("127.0.0.1:" if local else "", port, PANEL_PORT)],
+              env=dict(panel_env(cfg), ARTEX_PG_HOST=DATABASE, ARTEX_PG_PORT="5432", ARTEX_PG_USER=PANEL,
+                       ARTEX_PG_DBNAME=PANEL, ARTEX_PG_SSLMODE="disable", ARTEX_JWT_KEY_DIR="/app/keys",
+                       ARTEX_SANDBOX="required", ARTEX_RUNNER_URL="http://{}:8789".format(RUNNER)),
+              env_file=env_file(PANEL),
+              volumes=["{}/data:/app/data:z".format(data_dir), "{}/keys:/app/keys:Z".format(data_dir)],
+              options=["--network {}".format(",".join((NETWORK, RUNNER_NETWORK, CAPTURE_NETWORK))),
+                       "--security-opt no-new-privileges"])
+    answers = "http://127.0.0.1:{}".format(port)
+    if not ps.wait_for_http(hostname, answers + "/api/ready", timeout=START_WAIT, what="ARTEX"):
+        die("artex: ARTEX on {} did not answer within {} seconds: see podman logs {}".format(
+            hostname, START_WAIT, PANEL))
+
+    url = answers if local else placement.node_url(hostname, port)
+    print("ARTEX {} on {}: {}".format(version, hostname, url))
+    if local:
+        print("From your computer: ssh -L {p}:127.0.0.1:{p} root@{h}, then open that address".format(
+            p=port, h=hostname))
+    else:
+        print("The node itself must allow traffic on port {}: this add-on manages no firewall or security group".format(
+            port))
+    report_setup_token(url, ssh_output(hostname, "curl -fsS {}/api/auth/status".format(answers)),
+                       ssh_output(hostname, "podman logs {} 2>&1 | grep 'Setup token'".format(PANEL)))
+    return url
+
+
+# ── --check ──────────────────────────────────────────────────────────────────
+
+def _check(c):
+    """Compare the deployed ARTEX with the lab's own "artex" section."""
+    host = c.vm_name
+    if not host:
+        c.fail("no target node to check: $_vm_name names none")
+        return
+    if placement.deployment(c.definition, "artex", c.definition.get("artex") or {}) == placement.KUBERNETES:
+        c.helm_release(host, RELEASE, c.get("artex", "artex_ns", DEFAULT_NS))
+        return
+    cfg = k8s.addon_node_config(c.definition, "artex", host)
+    version = text(cfg, "artex_version")
+    for name, kind in ((DATABASE, ""), (RUNNER, "runner"), (PANEL, "panel")):
+        c.expect("the {} container on {}".format(name, host), "running",
+                 "running" if ps.is_running(host, name) else "absent")
+        if kind and version:
+            c.expect("the image of the {} container".format(name), images(cfg, version)[kind],
+                     ps.container_image(host, name))
+
+
+def _validate(v):
+    cfg = v.definition.get("artex") or {}
+    v.vns("artex")
+    v.vport("artex", "artex_port")
+    v.vbool("artex", "artex_podman_unisolated")
+    v.vurl_field("artex", "artex_llm_base_url")
+    for field in ("artex_data_size", "artex_sandbox_size", "artex_db_size"):
+        v.vsize("artex", field)
+    placement.validate(v, "artex")
+    needed = PROVIDERS.get(provider(cfg))
+    if needed:
+        v.vreq_or_credential("artex", needed[1], needed[0])
+    mode = placement.deployment(v.definition, "artex", cfg)
+    sections = [cfg] if mode == placement.KUBERNETES else [
+        k8s.addon_node_config(v.definition, "artex", node)
+        for node in placement.nodes_listing(v.definition, "artex")] or [cfg]
+    for problem in dict.fromkeys(problem for section in sections for problem in problems(section, mode)):
+        v.errors.append("[ERROR] artex.{}".format(problem))
+
+
+def main():
+    ac.handle_common_args(__file__, __version__, validate_fn=_validate, plugin=PLUGIN, check_fn=_check)
+
+    if len(sys.argv) < 2:
+        print("Usage: {} <lab-file>".format(Path(sys.argv[0]).name))
+        sys.exit(1)
+    definition = primary.load_definition(sys.argv[1])
+    cfg = definition.get("artex") or {}
+    if placement.deployment(definition, "artex", cfg) != placement.KUBERNETES:
+        for vm_name in placement.podman_nodes(definition, "artex"):
+            setup_artex_podman(vm_name, with_api_key(k8s.addon_node_config(definition, "artex", vm_name)))
+        return
+
+    target = k8s.first_server_node(definition)
+    if not target:
+        sys.exit(1)
+    vm_name, _ssh_cmd = target
+    clu_name = k8s.get_vm_kcluster(definition, vm_name)
+    clu_cfg = k8s.load_kclu_vars(definition, clu_name) if clu_name else {}
+    ingress_class = cfg.get("artex_ingress_class") or (
+        k8s.cluster_choice(definition, clu_name, apps.CLUSTER_INGRESS) if clu_name else "")
+    setup_helm(vm_name, clu_name, online=definition.get("common", {}).get("online") == "1")
+    host = setup_artex(vm_name, clu_name, clu_cfg.get("mydomain", ""), with_api_key(cfg),
+                       ingress_class="" if ingress_class == "none" else ingress_class)
+    ac.register_service_dns(definition, clu_name, host)
+
+
+if __name__ == "__main__":
+    main()

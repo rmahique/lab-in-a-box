@@ -51,6 +51,11 @@ EXTRA_CONFIG = {
 # Canned replies for commands an add-on reads or polls: add-on file name -> [(regex on the command, stdout)].
 # COMMON_RESPONSES apply to every add-on, after its own.
 RESPONSES = {
+    "install_artex": [
+        (r"ARTEX/releases/latest", "https://github.com/BaaRai/ARTEX/releases/tag/v0.7.3"),
+        (r"kubectl get services -n default",
+         '{"items": [{"metadata": {"name": "kubernetes"}, "spec": {"clusterIP": "10.43.0.1"}}]}'),
+    ],
     "install_complianceascode": [
         (r"kubectl version -o json", '{"serverVersion": {"gitVersion": "v1.36.5+k3s1"}}'),
         (r"helm search repo rancher-charts/rancher-compliance ",

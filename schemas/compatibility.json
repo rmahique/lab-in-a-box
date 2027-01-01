@@ -57,6 +57,9 @@
    {"version": "3.0", "breaking": true, "changes": "The Application Collection credential fields carry the credential file's own names: appcollection_user, appcollection_password and appcollection_account, without the add-on's prefix.", "migration": "argocd_3_0"},
    {"version": "3.1", "breaking": false, "changes": "Its external credential's fields are marked (credential: <kind>), so the credential tools offer that kind with these fields."}
   ],
+  "addon:artex": [
+   {"version": "1.0", "breaking": false, "changes": "First version: ARTEX penetration testing platform, on a kcluster from its own chart or as podman containers on a node"}
+  ],
   "addon:betterleaks": [
    {"version": "1.0", "breaking": false, "changes": "Betterleaks secret scanning in two modes, a podman container and a Kubernetes CronJob, with the command line of whichever major version the lab names"}
   ],

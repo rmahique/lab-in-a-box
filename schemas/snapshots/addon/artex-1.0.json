@@ -1,0 +1,191 @@
+{
+ "fields": {
+  "anthropic_account": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "anthropic_api_key": {
+   "credential": "anthropic",
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_access": {
+   "default": "lan",
+   "enum": [
+    "lan",
+    "local"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "artex_chart_values": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_cluster_cidrs": {
+   "default": "10.42.0.0/16,10.43.0.0/16",
+   "required": false,
+   "type": "string"
+  },
+  "artex_data_dir": {
+   "default": "/var/lib/artex",
+   "required": false,
+   "type": "string"
+  },
+  "artex_data_size": {
+   "default": "10Gi",
+   "required": false,
+   "type": "string"
+  },
+  "artex_db_size": {
+   "default": "10Gi",
+   "required": false,
+   "type": "string"
+  },
+  "artex_deployment": {
+   "default": "",
+   "enum": [
+    "podman",
+    "kubernetes"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "artex_env": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_ingress_class": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_landlock": {
+   "default": "enforce",
+   "enum": [
+    "enforce",
+    "required",
+    "off"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "artex_llm_base_url": {
+   "default": "",
+   "required": false,
+   "type": "url"
+  },
+  "artex_llm_model": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_llm_provider": {
+   "default": "",
+   "enum": [
+    "anthropic",
+    "openai",
+    "openai-responses",
+    "ollama"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "artex_llm_proxy": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_ns": {
+   "default": "artex",
+   "required": false,
+   "type": "namespace"
+  },
+  "artex_podman_unisolated": {
+   "default": "false",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "artex_port": {
+   "default": "8787",
+   "required": false,
+   "type": "port"
+  },
+  "artex_postgres_image": {
+   "default": "docker.io/library/postgres:16-alpine",
+   "required": false,
+   "type": "string"
+  },
+  "artex_registry": {
+   "default": "ghcr.io/baarai",
+   "required": false,
+   "type": "string"
+  },
+  "artex_runtime_class": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_sandbox_size": {
+   "default": "20Gi",
+   "required": false,
+   "type": "string"
+  },
+  "artex_shorthn": {
+   "default": "artex",
+   "required": false,
+   "type": "string"
+  },
+  "artex_storage_class": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_task_budget_tokens": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_task_budget_turns": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_task_budget_usd": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "artex_version": {
+   "default": "",
+   "required": false,
+   "type": "version"
+  },
+  "artex_worker_memory": {
+   "default": "2048",
+   "required": false,
+   "type": "string"
+  },
+  "openai_account": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "openai_api_key": {
+   "credential": "openai",
+   "default": "",
+   "required": false,
+   "type": "string"
+  }
+ },
+ "schema": "addon:artex",
+ "version": "1.0"
+}

@@ -524,6 +524,10 @@ footer.site {
 <td>Nodo de Freenet, en una red de aplicaciones y sitios sin servidores detrás, como contenedor de podman en un nodo. De forma predeterminada es personal o, con <code>freenet_users: "many"</code>, compartido por HTTPS, donde cada visitante tiene datos privados, como en web.freenet.org. Se une a la red pública salvo que <code>freenet_network</code> sea <code>"isolated"</code></td>
 </tr>
 <tr>
+<td><a href="https://github.com/BaaRai/ARTEX"><code>artex</code></a></td>
+<td>ARTEX: agentes de IA que realizan pruebas de penetración, cada tarea en su propio entorno aislado, para sistemas que tiene autorización para probar. En un kcluster con su propio chart de Helm, o como contenedores de podman en un nodo dedicado, lo que requiere <code>artex_podman_unisolated: "true"</code></td>
+</tr>
+<tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
 <td>SUSE Application Collection: inicia sesión en Helm y, por defecto, también exige Rancher en el mismo kcluster y registra la Collection como un ClusterRepo real de Rancher (interfaz Apps &amp; Marketplace), reintentando automáticamente si Rancher aún no ha arrancado (<code>appcollection_standalone: true</code> omite ambas cosas, solo la CLI de Helm, sin dependencia de Rancher). El <code>rancher_install_appcollection</code> propio del complemento <code>rancher</code> también puede activarlo sin ninguna entrada separada del complemento <code>appcollection</code>.</td>
 </tr>
