@@ -524,6 +524,10 @@ footer.site {
 <td>背後にサーバーを持たないアプリとサイトのネットワークに参加する Freenet ピアを、ノード上の podman コンテナとして実行します。既定では個人用で、<code>freenet_users: "many"</code> を指定すると HTTPS 経由の共有ピアになり、web.freenet.org と同様に訪問者ごとに非公開データを持ちます。<code>freenet_network</code> が <code>"isolated"</code> でない限り、公開ネットワークに参加します</td>
 </tr>
 <tr>
+<td><a href="https://github.com/BaaRai/ARTEX"><code>artex</code></a></td>
+<td>ARTEX: AI エージェントがペネトレーションテストを実行します。タスクごとに専用のサンドボックスを使います。テストの許可を得たシステムに対してのみ使用してください。kcluster 上では独自の Helm チャートで、専用ノード上では podman コンテナとして動作し、後者には <code>artex_podman_unisolated: "true"</code> が必要です</td>
+</tr>
+<tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
 <td>SUSE Application Collection: Helm にログインし、デフォルトでは同じ kcluster 上の Rancher も必須とし、Collection を実際の Rancher の ClusterRepo(Apps &amp; Marketplace UI)として登録します。Rancher がまだ起動していない場合は自動的に再試行します(<code>appcollection_standalone: true</code> を指定すると、その両方をスキップし、Helm CLI のみとなり、Rancher への依存はなくなります)。<code>rancher</code> アドオン自身の <code>rancher_install_appcollection</code> でも、別の <code>appcollection</code> アドオンのエントリなしでこれを起動できます。</td>
 </tr>

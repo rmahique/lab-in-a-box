@@ -519,6 +519,10 @@ footer.site {
 <td>Freenet peer, on a network of apps and sites with no servers behind them, as a podman container on a node. A personal node by default, or with <code>freenet_users: "many"</code> a shared one over HTTPS, where each visitor has private data, as on web.freenet.org. It joins the public network unless <code>freenet_network</code> is <code>"isolated"</code></td>
 </tr>
 <tr>
+<td><a href="https://github.com/BaaRai/ARTEX"><code>artex</code></a></td>
+<td>ARTEX: AI agents that run penetration tests, each task in a sandbox of its own, for systems you are authorized to test. On a kcluster from its own Helm chart, or as podman containers on a node set aside for it, which needs <code>artex_podman_unisolated: "true"</code></td>
+</tr>
+<tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
 <td>SUSE Application Collection — logs Helm in, and by default also requires Rancher on the same kcluster and registers the Collection as a real Rancher ClusterRepo (Apps &amp; Marketplace UI), retrying automatically if Rancher hasn't started yet (<code>appcollection_standalone: true</code> skips both, Helm CLI only, no Rancher dependency). The <code>rancher</code> addon's own <code>rancher_install_appcollection</code> can also trigger this with no separate <code>appcollection</code> addon entry at all.</td>
 </tr>
