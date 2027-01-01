@@ -520,6 +520,10 @@ footer.site {
 <td>Forgejo 自托管 Git 代码托管平台（仓库、议题、合并请求），使用 SQLite 或外部 PostgreSQL，在 podman 模式下可选运行 Forgejo Actions runner。在 kcluster 上运行，或列在节点上时作为 podman 容器运行</td>
 </tr>
 <tr>
+<td><a href="https://freenet.org/"><code>freenet</code></a></td>
+<td>Freenet 对等节点，加入一个背后没有服务器的应用和网站网络，以 podman 容器形式运行在节点上。默认供个人使用；设置 <code>freenet_users: "many"</code> 后则通过 HTTPS 供多人共享，每位访问者都有自己的私有数据，与 web.freenet.org 相同。除非 <code>freenet_network</code> 为 <code>"isolated"</code>，否则会加入公共网络</td>
+</tr>
+<tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
 <td>SUSE Application Collection：登录 Helm，默认还要求同一 kcluster 上有 Rancher，并将该 Collection 注册为真正的 Rancher ClusterRepo（Apps &amp; Marketplace 界面），如果 Rancher 尚未启动则自动重试（<code>appcollection_standalone: true</code> 会跳过这两者，仅使用 Helm CLI，不依赖 Rancher）。<code>rancher</code> 附加组件自身的 <code>rancher_install_appcollection</code> 也可以触发此操作，而无需单独的 <code>appcollection</code> 附加组件条目。</td>
 </tr>
