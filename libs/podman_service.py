@@ -21,6 +21,8 @@ import shlex
 from lab_creation import ssh_run, ssh_output, ensure_podman, log, warn
 
 UNIT_DIR = "/etc/systemd/system"
+# Seconds a container gets to end by itself before it is killed, podman's own default.
+STOP_TIMEOUT = 10
 
 
 def _pairs(flag, values):
@@ -76,8 +78,11 @@ def write_env_file(hostname: str, path: str, values: dict) -> None:
             input_text="".join("{}={}\n".format(k, v) for k, v in values.items()))
 
 
-def unit_text(name, description):
-    """The systemd unit that starts this container at boot, the same shape every add-on here writes."""
+def unit_text(name, description, stop_timeout=STOP_TIMEOUT):
+    """
+    The systemd unit that starts this container at boot, the same shape every add-on here writes. Stopping it gives the
+    service `stop_timeout` seconds to end by itself.
+    """
     return (
         "[Unit]\n"
         "Description={}\n"
@@ -86,36 +91,40 @@ def unit_text(name, description):
         "[Service]\n"
         "Restart=always\n"
         "ExecStart=/usr/bin/podman start -a {}\n"
-        "ExecStop=/usr/bin/podman stop -t 10 {}\n\n"
+        "ExecStop=/usr/bin/podman stop -t {} {}\n\n"
         "[Install]\n"
         "WantedBy=multi-user.target\n"
-    ).format(description, name, name)
+    ).format(description, name, stop_timeout, name)
 
 
-def install_unit(hostname, name, description):
+def install_unit(hostname, name, description, stop_timeout=STOP_TIMEOUT):
     """
     Write and enable the unit, so the container is back after a reboot. Enabling is best effort: a node without
     systemd still has the container's own --restart=always.
     """
-    ssh_run(hostname, "cat > {}/{}.service".format(UNIT_DIR, name), input_text=unit_text(name, description))
+    ssh_run(hostname, "cat > {}/{}.service".format(UNIT_DIR, name),
+            input_text=unit_text(name, description, stop_timeout))
     ssh_run(hostname, "systemctl daemon-reload && systemctl enable {}.service".format(shlex.quote(name)),
             check=False)
 
 
 def deploy(hostname, name, image, description="", ports=(), env=None, volumes=(), options=(), args=(),
-           network_host=False, pull=True, env_file=""):
+           network_host=False, pull=True, env_file="", stop_timeout=STOP_TIMEOUT):
     """
     Put this service on `hostname`: podman, the image, a fresh container in place of whatever ran before, and the
-    unit that brings it back. Returns the command it ran, which is what a --check can compare against.
+    unit that brings it back. A service that needs longer than STOP_TIMEOUT seconds to end cleanly names its own
+    `stop_timeout`. Returns the command it ran, which is what a --check can compare against.
     """
     ensure_podman(hostname)
     if pull:
         ssh_run(hostname, "podman pull {}".format(shlex.quote(image)))
     ssh_run(hostname, "podman rm -f {} 2>/dev/null".format(shlex.quote(name)), check=False)
+    if stop_timeout != STOP_TIMEOUT:
+        options = list(options) + ["--stop-timeout {}".format(stop_timeout)]
     command = run_command(name, image, ports=ports, env=env, volumes=volumes, options=options, args=args,
                           network_host=network_host, env_file=env_file)
     ssh_run(hostname, command)
-    install_unit(hostname, name, description or "{} (lab-in-a-box)".format(name))
+    install_unit(hostname, name, description or "{} (lab-in-a-box)".format(name), stop_timeout)
     log("- The {} container is running on {}".format(name, hostname))
     return command
 

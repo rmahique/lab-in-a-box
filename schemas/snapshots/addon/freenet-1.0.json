@@ -1,0 +1,424 @@
+{
+ "fields": {
+  "freenet_access": {
+   "default": "local",
+   "enum": [
+    "local",
+    "lan"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_allowed_cidrs": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_allowed_hosts": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_auto_update": {
+   "default": "true",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_bandwidth_limit": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_bbr_startup_rate": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_blocked_addresses": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_compile_isolation": {
+   "default": "",
+   "enum": [
+    "off",
+    "dry-run",
+    "enforce"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_congestion_control": {
+   "default": "",
+   "enum": [
+    "fixedrate",
+    "bbr",
+    "ledbat"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_data_dir": {
+   "default": "/var/lib/freenet",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_delegate_secret_quota": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_event_log": {
+   "default": "",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_event_loop_capacity": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_extra_args": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_gateway": {
+   "default": "false",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_gateways": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_hosting_disk_pct": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_hostname": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_https_port": {
+   "default": "443",
+   "required": false,
+   "type": "port"
+  },
+  "freenet_ignore_protocol_version": {
+   "default": "",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "version"
+  },
+  "freenet_image": {
+   "default": "ghcr.io/freenet/freenet-core",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_image_tag": {
+   "default": "latest",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_interface_metrics": {
+   "default": "",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_ledbat_min_ssthresh": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_log_level": {
+   "default": "",
+   "enum": [
+    "error",
+    "warn",
+    "info",
+    "debug",
+    "trace"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_max_blocking_threads": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_max_connections": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_max_hosting_disk": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_max_hosting_storage": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_max_users": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_min_connection_bandwidth": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_min_connections": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_module_cache_bytes": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_network": {
+   "default": "public",
+   "enum": [
+    "public",
+    "isolated"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_network_address": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_network_port": {
+   "default": "31337",
+   "required": false,
+   "type": "port"
+  },
+  "freenet_otel": {
+   "default": "",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_otel_auth": {
+   "default": "",
+   "enum": [
+    "disabled",
+    "freenet"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_otel_endpoint": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_port": {
+   "default": "7509",
+   "required": false,
+   "type": "port"
+  },
+  "freenet_proxy_image": {
+   "default": "docker.io/library/caddy",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_proxy_image_tag": {
+   "default": "2",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_public_address": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_public_port": {
+   "default": "",
+   "required": false,
+   "type": "port"
+  },
+  "freenet_quic": {
+   "default": "",
+   "enum": [
+    "off",
+    "shadow",
+    "prefer"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_quic_data_percent": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_quic_floor_gate_percent": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_quic_ignore_crash_breaker": {
+   "default": "",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_quic_max_paths": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_reference_ping": {
+   "default": "",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_shutdown_drain": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_streaming_threshold": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_telemetry": {
+   "default": "false",
+   "enum": [
+    "true",
+    "false"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_telemetry_endpoint": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_tls": {
+   "default": "internal",
+   "enum": [
+    "internal",
+    "acme"
+   ],
+   "required": false,
+   "type": "string"
+  },
+  "freenet_token_cleanup_interval": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_token_ttl": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_total_bandwidth_limit": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_transient_budget": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_transient_ttl": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_transport_snapshot_interval": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_user_burst": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_user_export_interval": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_user_inactive_ttl": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_user_rate_limit": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_user_secret_quota": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_user_sweep_interval": {
+   "default": "",
+   "required": false,
+   "type": "string"
+  },
+  "freenet_users": {
+   "default": "one",
+   "enum": [
+    "one",
+    "many"
+   ],
+   "required": false,
+   "type": "string"
+  }
+ },
+ "schema": "addon:freenet",
+ "version": "1.0"
+}

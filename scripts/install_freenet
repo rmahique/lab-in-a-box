@@ -1,0 +1,551 @@
+#!/usr/bin/env python3.11
+# Part of lab-in-a-box, it will install Freenet (a peer-to-peer network of apps and sites with no servers behind them)
+# Author/s: Raul Mahiques
+# License: GPLv3
+#
+# Schema version: 1.0
+#
+# JSON section: "freenet" — Freenet peer as a podman container on a node, for one person or shared by many
+#   freenet_users                       : [OPTIONAL] who the node serves. "one" is a personal node. "many" is what
+#                                         web.freenet.org runs: every visitor gets private data of their own on this
+#                                         node, over HTTPS (options: one, many) (default: one)
+#   freenet_network                     : [OPTIONAL] "public" joins the worldwide Freenet network, so the node
+#                                         stores and relays other people's data. "isolated" never contacts it: the
+#                                         node joins freenet_gateways, or with none set is the first gateway of a
+#                                         private network (options: public, isolated) (default: public)
+#   freenet_access                      : [OPTIONAL] where a personal node's pages and API answer: "local" on the
+#                                         node itself only, "lan" on every address of it. Anyone who reaches them
+#                                         controls the node, which has no login. With freenet_users "many" visitors
+#                                         use the HTTPS address instead (options: local, lan) (default: local)
+#   freenet_image                       : [OPTIONAL] container image (default: ghcr.io/freenet/freenet-core)
+#   freenet_image_tag                   : [OPTIONAL] tag of that image (default: latest)
+#   freenet_data_dir                    : [OPTIONAL] host directory holding the node's identity, keys, contracts and
+#                                         logs, so a new container keeps them (default: /var/lib/freenet)
+#   freenet_port                        : [OPTIONAL] port the node's pages and API answer on (default: 7509)
+#   freenet_network_port                : [OPTIONAL] UDP port other peers reach the node on (default: 31337)
+#   freenet_auto_update                 : [OPTIONAL] "false" keeps the version the image ships. The public network
+#                                         refuses peers that fall too far behind (options: true, false) (default:
+#                                         true)
+#   freenet_telemetry                   : [OPTIONAL] "true" sends the node's public address, peers, contract keys
+#                                         and timings to telemetry.freenet.org, and never contract contents
+#                                         (options: true, false) (default: false)
+#   freenet_gateway                     : [OPTIONAL] "true" makes the node a gateway, which other peers join the
+#                                         network through. It needs freenet_public_address on the public network
+#                                         (options: true, false) (default: false)
+#   freenet_gateways                    : [OPTIONAL] comma-separated gateways to join through, each
+#                                         <ip>:<port>@<public key>. On an isolated node they are the only ones. A
+#                                         gateway shows its public key on its own page
+#   freenet_public_address              : [OPTIONAL] IP address other peers reach this node at. An isolated gateway
+#                                         uses the node's own address when unset
+#   freenet_public_port                 : [OPTIONAL] UDP port other peers reach this node at, when it is not
+#                                         freenet_network_port
+#   freenet_allowed_hosts               : [OPTIONAL] comma-separated further host names (with the port, unless it is
+#                                         80 or 443) browsers may open the node by
+#   freenet_allowed_cidrs               : [OPTIONAL] comma-separated IP ranges outside the private ones that may
+#                                         also reach the pages and API. Setting it opens them as freenet_access
+#                                         "lan" does
+#   freenet_hostname                    : [OPTIONAL] name visitors open the node by, with freenet_users "many".
+#                                         Unset, the node's own name
+#   freenet_https_port                  : [OPTIONAL] port visitors open, with freenet_users "many" (default: 443)
+#   freenet_tls                         : [OPTIONAL] certificate of that address: "internal" is signed by the node
+#                                         itself, so browsers warn about it, "acme" is a trusted one from Let's
+#                                         Encrypt, which needs a public freenet_hostname and freenet_https_port 443
+#                                         (options: internal, acme) (default: internal)
+#   freenet_proxy_image                 : [OPTIONAL] image of the HTTPS proxy (default: docker.io/library/caddy)
+#   freenet_proxy_image_tag             : [OPTIONAL] tag of that image (default: 2)
+#   freenet_max_users                   : [OPTIONAL] with freenet_users "many", visitors active at once. Unset, no
+#                                         limit
+#   freenet_user_secret_quota           : [OPTIONAL] with freenet_users "many", bytes of private data each visitor
+#                                         may store
+#   freenet_user_inactive_ttl           : [OPTIONAL] with freenet_users "many", seconds without a visit after which
+#                                         a visitor's data is deleted
+#   freenet_user_sweep_interval         : [OPTIONAL] with freenet_users "many", seconds between those deletions.
+#                                         Unset, 3600
+#   freenet_user_rate_limit             : [OPTIONAL] with freenet_users "many", operations per second each visitor
+#                                         may make
+#   freenet_user_burst                  : [OPTIONAL] with freenet_users "many", operations a visitor may make at
+#                                         once before that limit applies. Unset, 500
+#   freenet_user_export_interval        : [OPTIONAL] with freenet_users "many", seconds between two downloads of a
+#                                         visitor's data
+#   freenet_log_level                   : [OPTIONAL] how much the node logs (options: error, warn, info, debug,
+#                                         trace)
+#   freenet_max_blocking_threads        : [OPTIONAL] threads for blocking work such as running contracts. Unset,
+#                                         twice the CPU cores, between 4 and 32
+#   freenet_max_hosting_storage         : [OPTIONAL] cap in bytes on the contract state this node hosts for the
+#                                         network
+#   freenet_hosting_disk_pct            : [OPTIONAL] share (0.0 to 1.0) of the disk available to Freenet that it may
+#                                         use
+#   freenet_max_hosting_disk            : [OPTIONAL] upper limit in bytes on the disk Freenet uses for contract
+#                                         state, contract code and its compile cache together
+#   freenet_delegate_secret_quota       : [OPTIONAL] bytes of secrets each delegate of this node may store
+#   freenet_module_cache_bytes          : [OPTIONAL] bytes of compiled contract code kept in memory
+#   freenet_compile_isolation           : [OPTIONAL] whether compiling contract code is bounded in CPU time and
+#                                         memory. Unset, enforce (options: off, dry-run, enforce)
+#   freenet_event_log                   : [OPTIONAL] "true" writes the node's diagnostic event log, about 61 MiB an
+#                                         hour on a live peer (options: true, false)
+#   freenet_shutdown_drain              : [OPTIONAL] seconds the node waits on shutdown for operations in progress.
+#                                         Unset, 30
+#   freenet_network_address             : [OPTIONAL] address the peer-to-peer listener binds to. Unset, every IPv4
+#                                         and IPv6 address
+#   freenet_ignore_protocol_version     : [OPTIONAL] "true" keeps the node running when a gateway speaks another
+#                                         protocol version (options: true, false)
+#   freenet_bandwidth_limit             : [OPTIONAL] bytes per second of each connection's large transfers
+#   freenet_total_bandwidth_limit       : [OPTIONAL] bytes per second the node sends over all connections together
+#   freenet_min_connection_bandwidth    : [OPTIONAL] bytes per second each connection gets at least, within
+#                                         freenet_total_bandwidth_limit
+#   freenet_blocked_addresses           : [OPTIONAL] comma-separated IP:port addresses the node refuses to connect
+#                                         to or from
+#   freenet_min_connections             : [OPTIONAL] peers the node tries to stay connected to
+#   freenet_max_connections             : [OPTIONAL] peers the node connects to at most
+#   freenet_transient_budget            : [OPTIONAL] temporary connections a gateway accepts at once
+#   freenet_transient_ttl               : [OPTIONAL] seconds after which a gateway counts a temporary connection as
+#                                         expired
+#   freenet_event_loop_capacity         : [OPTIONAL] queued network events. Unset, 2048; raise it with many busy
+#                                         clients
+#   freenet_streaming_threshold         : [OPTIONAL] bytes above which a transfer is streamed. Unset, 65536
+#   freenet_congestion_control          : [OPTIONAL] congestion control of the peer connections. Unset, fixedrate
+#                                         (options: fixedrate, bbr, ledbat)
+#   freenet_ledbat_min_ssthresh         : [OPTIONAL] lowest slow-start threshold in bytes, with ledbat
+#   freenet_bbr_startup_rate            : [OPTIONAL] bytes per second bbr starts at
+#   freenet_quic                        : [OPTIONAL] QUIC between peers. Unset, prefer (options: off, shadow,
+#                                         prefer)
+#   freenet_quic_max_paths              : [OPTIONAL] QUIC paths held at once
+#   freenet_quic_data_percent           : [OPTIONAL] share (0 to 100) of peer pairs offered QUIC for their data
+#   freenet_quic_floor_gate_percent     : [OPTIONAL] share (0 to 100) of QUIC connections that do not take a path's
+#                                         random loss for congestion
+#   freenet_quic_ignore_crash_breaker   : [OPTIONAL] "true" runs QUIC even after it was switched off by repeated
+#                                         crashes (options: true, false)
+#   freenet_token_ttl                   : [OPTIONAL] seconds a browser session's token lasts. Unset, 86400
+#   freenet_token_cleanup_interval      : [OPTIONAL] seconds between removals of expired tokens. Unset, 300
+#   freenet_telemetry_endpoint          : [OPTIONAL] where freenet_telemetry sends to. Unset, Freenet's public
+#                                         dashboard
+#   freenet_transport_snapshot_interval : [OPTIONAL] seconds between transport metrics; 0 sends none
+#   freenet_reference_ping              : [OPTIONAL] "true" sends a DNS query a second to 1.1.1.1, to compare the
+#                                         network's delay with (options: true, false)
+#   freenet_interface_metrics           : [OPTIONAL] "true" reports how much the node's network interfaces send
+#                                         (options: true, false)
+#   freenet_otel                        : [OPTIONAL] "true" exports metrics to an OpenTelemetry collector of your
+#                                         own (options: true, false)
+#   freenet_otel_endpoint               : [OPTIONAL] URL of that collector, such as http://collector:4318
+#   freenet_otel_auth                   : [OPTIONAL] how the node authenticates to that collector. Unset, disabled
+#                                         (options: disabled, freenet)
+#   freenet_extra_args                  : [OPTIONAL] further arguments of `freenet network`, a list with one
+#                                         argument each, for what has no field here
+#
+# It runs on every node that lists "freenet" in its own addons[], on the node's own network. A field left unset keeps
+# Freenet's own default.
+#
+# A personal node (freenet_users "one") answers on the node itself only: open it through an SSH tunnel, whose command
+# the add-on prints. With freenet_access "lan" it answers the whole network, where Freenet refuses app data and
+# permission prompts to browsers that are not on the node, so apps such as River work only in part.
+#
+# A shared node (freenet_users "many") answers at https://<node>:<freenet_https_port>. Freenet accepts visitors only
+# from an HTTPS proxy on the same machine, so a Caddy container runs beside it. Visitors' private data is encrypted on
+# the node, and whoever administers the node could still read it.
+#
+# The node connects out to other peers. A gateway must also be reachable on UDP freenet_network_port. Each isolated
+# node with no freenet_gateways starts a private network of its own: name the first one in the others' freenet_gateways.
+#
+# The lab file decides every setting: a run drops what was changed on the node's own page, and keeps its identity.
+
+__version__ = "__LABVERSION__"
+
+PLUGIN = {
+    "name": "freenet",
+    "targets": ["vm", "baremetal"],
+    "layers": ["standalone-container"],
+    "requires_kubernetes": None,
+    "requires_cluster": [],
+    "aux_services": [],
+    "check": True,
+}
+
+import re
+import shlex
+import sys
+from pathlib import Path
+
+for _candidate in ("/usr/local/lib/lab_creation", str(Path(__file__).resolve().parent.parent / "libs")):
+    if Path(_candidate).is_dir() and _candidate not in sys.path:
+        sys.path.insert(0, _candidate)
+
+import addon_common as ac  # noqa: E402
+import k8s  # noqa: E402
+import placement  # noqa: E402
+import podman_service as ps  # noqa: E402
+import primary  # noqa: E402
+from lab_creation import die, ssh_output, ssh_run  # noqa: E402
+
+DEFAULT_IMAGE = "ghcr.io/freenet/freenet-core"
+DEFAULT_IMAGE_TAG = "latest"
+DEFAULT_PROXY_IMAGE = "docker.io/library/caddy"
+DEFAULT_PROXY_IMAGE_TAG = "2"
+DEFAULT_DATA_DIR = "/var/lib/freenet"
+DEFAULT_PORT = 7509
+DEFAULT_NETWORK_PORT = 31337
+DEFAULT_HTTPS_PORT = 443
+
+CONTAINER = "freenet"
+PROXY_CONTAINER = "freenet-proxy"
+CONTAINER_DATA = "/data"
+# Where Freenet saves the settings it last ran with, in its data directory. They outlive the arguments that set them.
+SAVED_SETTINGS = "config/config.toml"
+# The proxy's configuration on the node, and where its certificates are kept.
+PROXY_CONFIG = "/etc/freenet/Caddyfile"
+PROXY_DATA_DIR = "/var/lib/freenet-proxy"
+HEALTH = "/v1/version"
+# How long a fresh container gets to answer, and to stop: it finishes operations in progress first.
+START_WAIT = 300
+STOP_WAIT = 45
+
+# How a field becomes arguments of `freenet network`: INTEGER, NUMBER, TEXT, URL and CHOICE are the flag and the
+# value, SWITCH is flag=true or flag=false, FLAG is the flag alone when "true", LIST the flag once per value.
+INTEGER, NUMBER, TEXT, URL, CHOICE, SWITCH, FLAG, LIST = (
+    "integer", "number", "text", "url", "choice", "switch", "flag", "list")
+
+# (field, flag, kind, accepted values of a CHOICE)
+SETTINGS = (
+    ("freenet_log_level", "--log-level", CHOICE, ("error", "warn", "info", "debug", "trace")),
+    ("freenet_max_blocking_threads", "--max-blocking-threads", INTEGER, ()),
+    ("freenet_max_hosting_storage", "--max-hosting-storage", INTEGER, ()),
+    ("freenet_hosting_disk_pct", "--hosting-disk-pct", NUMBER, ()),
+    ("freenet_max_hosting_disk", "--max-hosting-disk", INTEGER, ()),
+    ("freenet_delegate_secret_quota", "--local-delegate-secret-quota", INTEGER, ()),
+    ("freenet_module_cache_bytes", "--module-cache-budget-bytes", INTEGER, ()),
+    ("freenet_compile_isolation", "--compile-isolation", CHOICE, ("off", "dry-run", "enforce")),
+    ("freenet_event_log", "--enable-event-log", SWITCH, ()),
+    ("freenet_shutdown_drain", "--shutdown-drain-secs", INTEGER, ()),
+    ("freenet_network_address", "--network-address", TEXT, ()),
+    ("freenet_ignore_protocol_version", "--ignore-protocol-checking", FLAG, ()),
+    ("freenet_bandwidth_limit", "--bandwidth-limit", INTEGER, ()),
+    ("freenet_total_bandwidth_limit", "--total-bandwidth-limit", INTEGER, ()),
+    ("freenet_min_connection_bandwidth", "--min-bandwidth-per-connection", INTEGER, ()),
+    ("freenet_blocked_addresses", "--blocked-addresses", LIST, ()),
+    ("freenet_min_connections", "--min-number-of-connections", INTEGER, ()),
+    ("freenet_max_connections", "--max-number-of-connections", INTEGER, ()),
+    ("freenet_transient_budget", "--transient-budget", INTEGER, ()),
+    ("freenet_transient_ttl", "--transient-ttl-secs", INTEGER, ()),
+    ("freenet_event_loop_capacity", "--event-loop-channel-capacity", INTEGER, ()),
+    ("freenet_streaming_threshold", "--streaming-threshold", INTEGER, ()),
+    ("freenet_congestion_control", "--congestion-control", CHOICE, ("fixedrate", "bbr", "ledbat")),
+    ("freenet_ledbat_min_ssthresh", "--ledbat-min-ssthresh", INTEGER, ()),
+    ("freenet_bbr_startup_rate", "--bbr-startup-rate", INTEGER, ()),
+    ("freenet_quic", "--transport-quic", CHOICE, ("off", "shadow", "prefer")),
+    ("freenet_quic_max_paths", "--quic-max-paths", INTEGER, ()),
+    ("freenet_quic_data_percent", "--quic-data-percent", INTEGER, ()),
+    ("freenet_quic_floor_gate_percent", "--quic-floor-gate-percent", INTEGER, ()),
+    ("freenet_quic_ignore_crash_breaker", "--quic-ignore-crash-breaker", SWITCH, ()),
+    ("freenet_token_ttl", "--token-ttl-seconds", INTEGER, ()),
+    ("freenet_token_cleanup_interval", "--token-cleanup-interval-seconds", INTEGER, ()),
+    ("freenet_telemetry_endpoint", "--telemetry-endpoint", URL, ()),
+    ("freenet_transport_snapshot_interval", "--transport-snapshot-interval-secs", INTEGER, ()),
+    ("freenet_reference_ping", "--reference-ping-enabled", FLAG, ()),
+    ("freenet_interface_metrics", "--iface-tx-enabled", FLAG, ()),
+    ("freenet_otel", "--otel-telemetry-enabled", SWITCH, ()),
+    ("freenet_otel_endpoint", "--otel-endpoint", URL, ()),
+    ("freenet_otel_auth", "--otel-auth-mode", CHOICE, ("disabled", "freenet")),
+)
+
+# The same, for a shared node alone.
+SHARED_SETTINGS = (
+    ("freenet_max_users", "--hosted-max-active-users", INTEGER, ()),
+    ("freenet_user_secret_quota", "--per-user-secret-quota", INTEGER, ()),
+    ("freenet_user_inactive_ttl", "--per-user-inactive-ttl", INTEGER, ()),
+    ("freenet_user_sweep_interval", "--inactive-user-sweep-interval", INTEGER, ()),
+    ("freenet_user_rate_limit", "--per-user-op-rate-limit", INTEGER, ()),
+    ("freenet_user_burst", "--per-user-op-burst", INTEGER, ()),
+    ("freenet_user_export_interval", "--per-user-export-min-interval-secs", INTEGER, ()),
+)
+
+# The fields with a default of their own, and what they accept.
+CHOICES = {
+    "freenet_users": ("one", "many"),
+    "freenet_network": ("public", "isolated"),
+    "freenet_access": ("local", "lan"),
+    "freenet_tls": ("internal", "acme"),
+}
+SWITCHES = ("freenet_auto_update", "freenet_telemetry", "freenet_gateway")
+PORTS = ("freenet_port", "freenet_network_port", "freenet_public_port", "freenet_https_port")
+
+_GATEWAY = re.compile(r"^[^\s@,]+:[0-9]+@[0-9A-Za-z]+$")
+_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+
+
+def text(cfg: dict, field: str, default: str = "") -> str:
+    """`field` as the lab wrote it, `default` when it is unset. "false" and 0 are values."""
+    value = cfg.get(field)
+    if value is None or value == "":
+        return default
+    return str(value).lower() if isinstance(value, bool) else str(value).strip()
+
+
+def choice(cfg: dict, field: str) -> str:
+    """A field of CHOICES, its first value when the lab leaves it out."""
+    return text(cfg, field, CHOICES[field][0]).lower()
+
+
+def values(cfg: dict, field: str) -> list:
+    """The entries of a comma-separated field, or of a list."""
+    raw = cfg.get(field)
+    entries = raw if isinstance(raw, list) else text(cfg, field).split(",")
+    return [str(entry).strip() for entry in entries if str(entry).strip()]
+
+
+def shared(cfg: dict) -> bool:
+    """Whether the node serves many people."""
+    return choice(cfg, "freenet_users") == "many"
+
+
+def is_gateway(cfg: dict) -> bool:
+    """Whether the node is a gateway: asked for, or isolated with no gateway to join, which cannot start otherwise."""
+    return text(cfg, "freenet_gateway") == "true" or (
+        choice(cfg, "freenet_network") == "isolated" and not values(cfg, "freenet_gateways"))
+
+
+def image(cfg: dict) -> str:
+    """The Freenet image and tag the lab runs."""
+    return "{}:{}".format(text(cfg, "freenet_image", DEFAULT_IMAGE), text(cfg, "freenet_image_tag", DEFAULT_IMAGE_TAG))
+
+
+def proxy_image(cfg: dict) -> str:
+    """The HTTPS proxy's image and tag."""
+    return "{}:{}".format(text(cfg, "freenet_proxy_image", DEFAULT_PROXY_IMAGE),
+                          text(cfg, "freenet_proxy_image_tag", DEFAULT_PROXY_IMAGE_TAG))
+
+
+def web_name(cfg: dict, hostname: str) -> str:
+    """The name visitors of a shared node open."""
+    return text(cfg, "freenet_hostname", hostname)
+
+
+def web_host(cfg: dict, hostname: str) -> str:
+    """That name as a browser sends it: with the port, unless it is HTTPS's own."""
+    port = int(text(cfg, "freenet_https_port", str(DEFAULT_HTTPS_PORT)))
+    return web_name(cfg, hostname) + ("" if port == 443 else ":{}".format(port))
+
+
+# ── validation ───────────────────────────────────────────────────────────────
+
+def _setting_problem(cfg: dict, field: str, kind: str, accepted: tuple) -> str:
+    """What is wrong with one SETTINGS field, "" when nothing is."""
+    value = text(cfg, field)
+    if not value:
+        return ""
+    if kind == INTEGER and not re.match(r"^[0-9]+$", value):
+        return "{} '{}' must be a whole number".format(field, value)
+    if kind == NUMBER and not re.match(r"^(0(\.[0-9]+)?|1(\.0+)?)$", value):
+        return "{} '{}' must be a number from 0.0 to 1.0".format(field, value)
+    if kind == URL and not re.match(r"^https?://", value):
+        return "{} '{}' must start with http:// or https://".format(field, value)
+    if kind == CHOICE and value not in accepted:
+        return "{} '{}' is invalid: use one of: {}".format(field, value, ", ".join(accepted))
+    if kind in (SWITCH, FLAG) and value not in ("true", "false"):
+        return "{} '{}' must be 'true' or 'false'".format(field, value)
+    return ""
+
+
+def problems(cfg: dict) -> list:
+    """Everything wrong with the section `cfg`, one sentence each; [] when it can be installed."""
+    found = [_setting_problem(cfg, field, CHOICE, accepted) for field, accepted in sorted(CHOICES.items())]
+    found += [_setting_problem(cfg, field, SWITCH, ()) for field in SWITCHES]
+    found += [_setting_problem(cfg, field, INTEGER, ()) for field in PORTS]
+    found += [_setting_problem(cfg, field, kind, accepted)
+              for field, _flag, kind, accepted in SETTINGS + SHARED_SETTINGS]
+    found += ["freenet_gateways '{}' must be <ip>:<port>@<public key>".format(gateway)
+              for gateway in values(cfg, "freenet_gateways") if not _GATEWAY.match(gateway)]
+    if cfg.get("freenet_extra_args") and not isinstance(cfg["freenet_extra_args"], list):
+        found.append("freenet_extra_args must be a list with one argument each")
+    if not shared(cfg):
+        found += ["{} needs freenet_users 'many'".format(field) for field, _flag, _kind, _accepted in SHARED_SETTINGS
+                  if text(cfg, field)]
+    elif choice(cfg, "freenet_access") == "lan" or values(cfg, "freenet_allowed_cidrs"):
+        found.append("freenet_access 'lan' and freenet_allowed_cidrs are for a personal node: with freenet_users "
+                     "'many' visitors use the HTTPS address")
+    if text(cfg, "freenet_hostname") and not _HOST.match(text(cfg, "freenet_hostname")):
+        found.append("freenet_hostname '{}' is not a host name".format(text(cfg, "freenet_hostname")))
+    if choice(cfg, "freenet_tls") == "acme" and not (
+            text(cfg, "freenet_hostname") and text(cfg, "freenet_https_port", "443") == "443"):
+        found.append("freenet_tls 'acme' needs freenet_hostname, and freenet_https_port 443")
+    if (text(cfg, "freenet_gateway") == "true" and choice(cfg, "freenet_network") == "public"
+            and not text(cfg, "freenet_public_address")):
+        found.append("freenet_gateway on the public network needs freenet_public_address")
+    return [problem for problem in found if problem]
+
+
+# ── what runs ────────────────────────────────────────────────────────────────
+
+def setting_args(cfg: dict, settings: tuple) -> list:
+    """The `freenet network` arguments of the fields of `settings` the lab sets."""
+    args = []
+    for field, flag, kind, _accepted in settings:
+        value = text(cfg, field)
+        if kind == LIST:
+            for entry in values(cfg, field):
+                args += [flag, entry]
+        elif not value:
+            continue
+        elif kind == SWITCH:
+            args.append("{}={}".format(flag, value))
+        elif kind == FLAG:
+            args += [flag] if value == "true" else []
+        else:
+            args += [flag, value]
+    return args
+
+
+def node_args(cfg: dict, hostname: str, address: str = "") -> list:
+    """
+    The arguments of `freenet network` on `hostname`. `address` is the node's own, which an isolated gateway
+    announces when the lab sets no freenet_public_address.
+    """
+    args = ["--telemetry-enabled={}".format(text(cfg, "freenet_telemetry", "false")),
+            "--hosted-mode={}".format("true" if shared(cfg) else "false")]
+    if choice(cfg, "freenet_network") == "isolated":
+        args.append("--skip-load-from-network")
+    public_address = text(cfg, "freenet_public_address")
+    public_port = text(cfg, "freenet_public_port")
+    if is_gateway(cfg):
+        args.append("--is-gateway")
+        public_address = public_address or address
+        public_port = public_port or text(cfg, "freenet_network_port", str(DEFAULT_NETWORK_PORT))
+    if public_address:
+        args += ["--public-network-address", public_address]
+    if public_port:
+        args += ["--public-network-port", public_port]
+    for gateway in values(cfg, "freenet_gateways"):
+        args += ["--gateway", gateway.replace("@", ",")]
+    hosts = [web_host(cfg, hostname)] if shared(cfg) else (
+        ["{}:{}".format(hostname, text(cfg, "freenet_port", str(DEFAULT_PORT)))] if lan_access(cfg) else [])
+    for host in hosts + values(cfg, "freenet_allowed_hosts"):
+        args += ["--allowed-host", host]
+    for cidr in values(cfg, "freenet_allowed_cidrs"):
+        args += ["--allowed-source-cidrs", cidr]
+    args += setting_args(cfg, SETTINGS + (SHARED_SETTINGS if shared(cfg) else ()))
+    return args + [str(arg) for arg in cfg.get("freenet_extra_args") or []]
+
+
+def lan_access(cfg: dict) -> bool:
+    """Whether a personal node's pages and API answer beyond the node itself."""
+    return not shared(cfg) and (choice(cfg, "freenet_access") == "lan" or bool(values(cfg, "freenet_allowed_cidrs")))
+
+
+def node_env(cfg: dict) -> dict:
+    """The container's environment: what its entrypoint reads, its ports, and how wide the API listens."""
+    env = {"WS_API_PORT": text(cfg, "freenet_port", str(DEFAULT_PORT)),
+           "NETWORK_PORT": text(cfg, "freenet_network_port", str(DEFAULT_NETWORK_PORT))}
+    if lan_access(cfg):
+        env["FREENET_WS_API_ADDRESS"] = "::"
+    if text(cfg, "freenet_auto_update") == "false":
+        env["FREENET_DISABLE_AUTO_UPDATE"] = "1"
+    return env
+
+
+def proxy_config(cfg: dict, hostname: str) -> str:
+    """
+    The Caddyfile of a shared node. Caddy sets X-Forwarded-Proto itself and drops a visitor's own, which is what
+    Freenet trusts, and it logs no requests, whose addresses carry visitors' access keys.
+    """
+    certificate = "\ttls internal\n" if choice(cfg, "freenet_tls") == "internal" else ""
+    return ("{{\n\tadmin off\n\tauto_https disable_redirects\n}}\n"
+            "https://{host}:{https_port} {{\n{certificate}"
+            "\treverse_proxy 127.0.0.1:{port} {{\n"
+            "\t\theader_up X-Freenet-Client-IP {{client_ip}}\n\t}}\n}}\n").format(
+                host=web_name(cfg, hostname), https_port=text(cfg, "freenet_https_port", str(DEFAULT_HTTPS_PORT)),
+                certificate=certificate, port=text(cfg, "freenet_port", str(DEFAULT_PORT)))
+
+
+# ── installing ───────────────────────────────────────────────────────────────
+
+def own_address(hostname: str) -> str:
+    """The address `hostname` sends from, "" when it has no route."""
+    return ssh_output(hostname, "ip -o route get 192.0.2.1 | sed -n 's/.* src \\([^ ]*\\).*/\\1/p'").strip()
+
+
+def setup_proxy(hostname: str, cfg: dict) -> None:
+    """Run the HTTPS proxy of a shared node, or remove the one an earlier run left on a node that is personal now."""
+    if not shared(cfg):
+        ssh_run(hostname, "systemctl disable {n}.service 2>/dev/null; podman rm -f {n} 2>/dev/null; "
+                          "rm -f {d}/{n}.service".format(n=PROXY_CONTAINER, d=ps.UNIT_DIR), check=False)
+        return
+    ssh_run(hostname, "mkdir -p {} {}".format(shlex.quote(str(Path(PROXY_CONFIG).parent)), PROXY_DATA_DIR))
+    ssh_run(hostname, "cat > {}".format(PROXY_CONFIG), input_text=proxy_config(cfg, hostname))
+    ps.deploy(hostname, PROXY_CONTAINER, proxy_image(cfg), description="HTTPS proxy for Freenet (lab-in-a-box)",
+              network_host=True, volumes=["{}:/etc/caddy/Caddyfile:ro,Z".format(PROXY_CONFIG),
+                                          "{}:/data:Z".format(PROXY_DATA_DIR)])
+
+
+def setup_freenet(hostname: str, cfg: dict) -> str:
+    """Run Freenet on `hostname` from the section `cfg`; returns the URL it is opened at."""
+    found = problems(cfg)
+    if found:
+        die("freenet: {}".format("; ".join(found)))
+    address = own_address(hostname) if is_gateway(cfg) and not text(cfg, "freenet_public_address") else ""
+    if is_gateway(cfg) and not (address or text(cfg, "freenet_public_address")):
+        die("freenet: {} has no address to announce as a gateway: set freenet_public_address".format(hostname))
+    port = text(cfg, "freenet_port", str(DEFAULT_PORT))
+    data_dir = text(cfg, "freenet_data_dir", DEFAULT_DATA_DIR)
+    ssh_run(hostname, "mkdir -p {} && rm -f {}".format(shlex.quote(data_dir),
+                                                       shlex.quote("{}/{}".format(data_dir, SAVED_SETTINGS))))
+    ps.deploy(hostname, CONTAINER, image(cfg), description="Freenet peer (lab-in-a-box)", network_host=True,
+              env=node_env(cfg), volumes=["{}:{}:Z".format(data_dir, CONTAINER_DATA)],
+              args=node_args(cfg, hostname, address), stop_timeout=STOP_WAIT)
+    if not ps.wait_for_http(hostname, "http://127.0.0.1:{}{}".format(port, HEALTH), timeout=START_WAIT, what="Freenet"):
+        die("freenet: Freenet on {} did not answer within {} seconds: see podman logs {}".format(
+            hostname, START_WAIT, CONTAINER))
+    setup_proxy(hostname, cfg)
+    return report(hostname, cfg, port)
+
+
+def report(hostname: str, cfg: dict, port: str) -> str:
+    """Print how this node is opened, and return its URL."""
+    if shared(cfg):
+        url = "https://{}/".format(web_host(cfg, hostname))
+        print("Freenet on {}, for many people: {}".format(hostname, url))
+        if choice(cfg, "freenet_tls") == "internal":
+            print("Its certificate is signed by the node itself, so each browser asks to accept it once")
+    elif lan_access(cfg):
+        url = placement.node_url(hostname, port, "/")
+        print("Freenet on {}: {}: anyone who reaches that address controls this node".format(hostname, url))
+    else:
+        url = "http://127.0.0.1:{}/".format(port)
+        print("Freenet on {}, for one person. From your computer: ssh -L {p}:127.0.0.1:{p} root@{h}, then open "
+              "{u}".format(hostname, p=port, h=hostname, u=url))
+    if is_gateway(cfg):
+        print("It is a gateway: peers reach it on UDP port {}, which the node must allow. Its page shows the "
+              "public key they name it by".format(text(cfg, "freenet_network_port", str(DEFAULT_NETWORK_PORT))))
+    return url
+
+
+# ── --check ──────────────────────────────────────────────────────────────────
+
+def _check(c):
+    """Compare the Freenet containers of the node with the lab's own "freenet" section."""
+    host = c.vm_name
+    if not host:
+        c.fail("no target node to check: $_vm_name names none")
+        return
+    cfg = k8s.addon_node_config(c.definition, "freenet", host)
+    containers = [(CONTAINER, image(cfg))] + ([(PROXY_CONTAINER, proxy_image(cfg))] if shared(cfg) else [])
+    for name, expected_image in containers:
+        c.expect("the {} container on {}".format(name, host), "running",
+                 "running" if ps.is_running(host, name) else "absent")
+        c.expect("the image of the {} container".format(name), expected_image, ps.container_image(host, name))
+
+
+def _validate(v):
+    v.errors += ["[ERROR] freenet.{}".format(problem) for problem in problems(v.definition.get("freenet") or {})]
+
+
+def main():
+    ac.handle_common_args(__file__, __version__, validate_fn=_validate, plugin=PLUGIN, check_fn=_check)
+
+    if len(sys.argv) < 2:
+        print("Usage: {} <lab-file>".format(Path(sys.argv[0]).name))
+        sys.exit(1)
+    definition = primary.load_definition(sys.argv[1])
+    for vm_name in placement.podman_nodes(definition, "freenet"):
+        setup_freenet(vm_name, k8s.addon_node_config(definition, "freenet", vm_name))
+
+
+if __name__ == "__main__":
+    main()

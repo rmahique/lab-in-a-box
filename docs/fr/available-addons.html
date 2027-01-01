@@ -520,6 +520,10 @@ footer.site {
 <td>Forgejo, forge Git auto-hébergée (dépôts, tickets, pull requests), avec SQLite ou un PostgreSQL externe, et un runner Forgejo Actions optionnel en mode podman. Sur un kcluster ou, listé sur un nœud, comme conteneur podman</td>
 </tr>
 <tr>
+<td><a href="https://freenet.org/"><code>freenet</code></a></td>
+<td>Pair Freenet, sur un réseau d'applications et de sites sans serveurs derrière eux, sous forme de conteneur podman sur un nœud. Personnel par défaut ou, avec <code>freenet_users: "many"</code>, partagé en HTTPS, où chaque visiteur a ses données privées, comme sur web.freenet.org. Il rejoint le réseau public sauf si <code>freenet_network</code> vaut <code>"isolated"</code></td>
+</tr>
+<tr>
 <td><a href="https://apps.rancher.io/"><code>appcollection</code></a></td>
 <td>SUSE Application Collection : connecte Helm et, par défaut, exige aussi Rancher sur le même kcluster et enregistre la Collection comme un véritable ClusterRepo Rancher (interface Apps &amp; Marketplace), avec de nouvelles tentatives automatiques si Rancher n'a pas encore démarré (<code>appcollection_standalone: true</code> ignore les deux, Helm CLI uniquement, sans dépendance à Rancher). Le <code>rancher_install_appcollection</code> propre au module <code>rancher</code> peut aussi le déclencher sans aucune entrée distincte pour le module <code>appcollection</code>.</td>
 </tr>
